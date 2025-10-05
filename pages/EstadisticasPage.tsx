@@ -9,6 +9,7 @@ const EstadisticasPage: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
+    const [filterAbonoExport, setFilterAbonoExport] = useState('');
 
     const fetchEncomiendas = useCallback(() => {
         setLoading(true);
@@ -44,6 +45,7 @@ const EstadisticasPage: React.FC = () => {
             cantidad: encomiendasHoy.length,
             efectivo: encomiendasHoy.filter(e => e.abonoEn === AbonoEn.Efectivo).reduce((acc, curr) => acc + curr.precio, 0),
             transferencia: encomiendasHoy.filter(e => e.abonoEn === AbonoEn.Transferencia).reduce((acc, curr) => acc + curr.precio, 0),
+            cuentaCorriente: encomiendasHoy.filter(e => e.abonoEn === AbonoEn.CuentaCorriente).reduce((acc, curr) => acc + curr.precio, 0),
         };
     }, [encomiendas, today]);
 
@@ -55,16 +57,7 @@ const EstadisticasPage: React.FC = () => {
             cantidad: encomiendasMes.length,
             efectivo: encomiendasMes.filter(e => e.abonoEn === AbonoEn.Efectivo).reduce((acc, curr) => acc + curr.precio, 0),
             transferencia: encomiendasMes.filter(e => e.abonoEn === AbonoEn.Transferencia).reduce((acc, curr) => acc + curr.precio, 0),
-        };
-    }, [encomiendas, startOfMonth]);
-
-    const cuentasCorrientesMes = useMemo(() => {
-        const encomiendasCC = encomiendas.filter(e => e.fechaCreacion.toDate() >= startOfMonth && e.abonoEn === AbonoEn.CuentaCorriente);
-        
-        return {
-            total: encomiendasCC.reduce((acc, curr) => acc + curr.precio, 0),
-            cantidad: encomiendasCC.length,
-            encomiendas: encomiendasCC,
+            cuentaCorriente: encomiendasMes.filter(e => e.abonoEn === AbonoEn.CuentaCorriente).reduce((acc, curr) => acc + curr.precio, 0),
         };
     }, [encomiendas, startOfMonth]);
     
@@ -82,6 +75,7 @@ const EstadisticasPage: React.FC = () => {
                 const fecha = e.fechaCreacion.toDate();
                 return fecha >= start && fecha <= end;
             })
+            .filter(e => filterAbonoExport === '' || e.abonoEn === filterAbonoExport)
             .map(e => ({
                 'N°': e.numeroComprobante,
                 'Fecha': e.fechaCreacion.toDate().toLocaleDateString('es-AR'),
@@ -99,19 +93,6 @@ const EstadisticasPage: React.FC = () => {
         exportToExcel(dataToExport, `Resumen_${startDate}_a_${endDate}.xlsx`);
     };
 
-    const handleGenerarExcelCC = () => {
-        const dataToExport = cuentasCorrientesMes.encomiendas.map(e => ({
-            'N°': e.numeroComprobante,
-            'Fecha': e.fechaCreacion.toDate().toLocaleDateString('es-AR'),
-            'Remitente': e.remitente,
-            'Destinatario': e.destinatario,
-            'Precio': e.precio,
-        }));
-        
-        exportToExcel(dataToExport, `Cuentas_Corrientes_Mes.xlsx`);
-    };
-
-
     if (loading) return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
 
     const StatCard = ({ title, value, detail }: { title: string, value: string | number, detail?: string }) => (
@@ -127,34 +108,36 @@ const EstadisticasPage: React.FC = () => {
             <h1 className="text-4xl font-bold text-gray-800">Estadísticas</h1>
             
             <section>
-                <h2 className="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Rendimiento</h2>
+                <h2 className="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Resumen de Hoy</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                     <StatCard title="Ganado Hoy" value={`$${resumenHoy.total.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidad} encomiendas`} />
                     <StatCard title="Efectivo Hoy" value={`$${resumenHoy.efectivo.toLocaleString('es-AR')}`} />
+                    <StatCard title="Transferencia Hoy" value={`$${resumenHoy.transferencia.toLocaleString('es-AR')}`} />
+                    <StatCard title="Cuenta Corriente Hoy" value={`$${resumenHoy.cuentaCorriente.toLocaleString('es-AR')}`} />
+                </div>
+            </section>
+
+            <section>
+                <h2 className="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Resumen del Mes</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                     <StatCard title="Ganado este Mes" value={`$${resumenMes.total.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidad} encomiendas`} />
                     <StatCard title="Efectivo este Mes" value={`$${resumenMes.efectivo.toLocaleString('es-AR')}`} />
+                    <StatCard title="Transferencia este Mes" value={`$${resumenMes.transferencia.toLocaleString('es-AR')}`} />
+                    <StatCard title="Cuenta Corriente este Mes" value={`$${resumenMes.cuentaCorriente.toLocaleString('es-AR')}`} />
                 </div>
             </section>
 
             <section className="bg-white p-6 rounded-xl shadow-lg">
-                <h2 className="text-2xl font-semibold text-gray-700 mb-4">Exportar Resumen por Fecha</h2>
-                <div className="flex flex-col md:flex-row items-center gap-4">
+                <h2 className="text-2xl font-semibold text-gray-700 mb-4">Exportar Resumen Personalizado</h2>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
                     <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"/>
-                    <span className="text-gray-500">hasta</span>
                     <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"/>
+                    <select value={filterAbonoExport} onChange={e => setFilterAbonoExport(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors">
+                        <option value="">Todos los Abonos</option>
+                        {Object.values(AbonoEn).map(abono => <option key={abono} value={abono}>{abono}</option>)}
+                    </select>
                     <button onClick={handleGenerarExcel} className="bg-primary-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300">Generar Excel</button>
                 </div>
-            </section>
-
-            <section className="bg-white p-6 rounded-xl shadow-lg">
-                <h2 className="text-2xl font-semibold text-gray-700 mb-4">Cuentas Corrientes del Mes</h2>
-                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-                    <StatCard title="Total Adeudado" value={`$${cuentasCorrientesMes.total.toLocaleString('es-AR')}`} />
-                    <StatCard title="Encomiendas CC" value={cuentasCorrientesMes.cantidad} />
-                 </div>
-                 <button onClick={handleGenerarExcelCC} className="bg-primary-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300">
-                    Generar Lista de Cuentas Corrientes
-                 </button>
             </section>
         </div>
     );

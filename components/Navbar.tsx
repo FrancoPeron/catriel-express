@@ -42,7 +42,9 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
           <div className="flex items-center gap-4">
              {/* Logo Placeholder */}
             <div className="flex-shrink-0">
-               <span className="text-2xl font-bold text-primary-600">Logo</span>
+                <button onClick={() => setCurrentPage(Page.Dashboard)} className="focus:outline-none">
+                    <span className="text-2xl font-bold text-primary-600">Logo</span>
+                </button>
             </div>
             <nav className="hidden md:block">
               <div className="flex items-baseline space-x-4">

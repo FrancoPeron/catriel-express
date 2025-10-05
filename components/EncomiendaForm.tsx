@@ -46,7 +46,6 @@ const EncomiendaForm: React.FC<{
     });
     const [firmaEntrega, setFirmaEntrega] = useState<Firma | null>(null);
     const [isFirmaModalOpen, setIsFirmaModalOpen] = useState(false);
-    const [aclaracionFirma, setAclaracionFirma] = useState('');
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
@@ -67,7 +66,6 @@ const EncomiendaForm: React.FC<{
                 estado: encomienda.estado,
             });
             setFirmaEntrega(encomienda.firmaEntrega || null);
-            setAclaracionFirma(encomienda.firmaEntrega?.aclaracion || '');
 
         } else {
         // Reset form for new entry
@@ -87,7 +85,6 @@ const EncomiendaForm: React.FC<{
             estado: EstadoEnvio.EnCamino,
         });
         setFirmaEntrega(null);
-        setAclaracionFirma('');
         }
     }, [encomienda, isOpen]);
 
@@ -101,13 +98,14 @@ const EncomiendaForm: React.FC<{
     };
 
     const handleSaveFirma = (dataUrl: string) => {
-        if (!aclaracionFirma.trim()) {
-            alert('Por favor, ingrese una aclaración para la firma.');
+        if (!formData.remitente.trim()) {
+            alert('Por favor, ingrese el nombre del remitente antes de firmar.');
+            setIsFirmaModalOpen(false);
             return;
         }
         setFirmaEntrega({
             dataUrl,
-            aclaracion: aclaracionFirma,
+            aclaracion: formData.remitente,
             fecha: new Date().toISOString()
         });
         setIsFirmaModalOpen(false);
@@ -119,7 +117,7 @@ const EncomiendaForm: React.FC<{
 
         const dataToSave = {
             ...formData,
-            firmaEntrega: firmaEntrega || null,
+            firmaEntrega: firmaEntrega || undefined,
         };
 
         try {
@@ -248,14 +246,9 @@ const EncomiendaForm: React.FC<{
 
     <Modal isOpen={isFirmaModalOpen} onClose={() => setIsFirmaModalOpen(false)} title="Firma de Entrega (Remitente)">
         <div className="p-4">
-            <input 
-            type="text"
-            placeholder="Aclaración (Nombre de quien firma)"
-            value={aclaracionFirma}
-            onChange={(e) => setAclaracionFirma(e.target.value)}
-            className="w-full p-2 border border-gray-300 rounded-md mb-4 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-            required
-            />
+            <p className="text-center text-gray-600 mb-4">
+                Firmando como: <span className="font-bold text-gray-800">{formData.remitente || "..."}</span>
+            </p>
             <SignaturePad onSave={handleSaveFirma} />
         </div>
     </Modal>
