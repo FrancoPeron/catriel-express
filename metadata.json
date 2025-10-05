@@ -1,0 +1,5 @@
+{
+  "name": "Gestión de Encomiendas",
+  "description": "Una aplicación web para gestionar encomiendas y paquetería, con seguimiento de estado, firmas digitales, generación de comprobantes y resúmenes de cuenta para administradores.",
+  "requestFramePermissions": []
+}

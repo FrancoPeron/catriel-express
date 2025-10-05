@@ -1,0 +1,54 @@
+
+import { db } from '../firebase';
+import { Encomienda, EstadoEnvio, Firma } from '../types';
+
+const encomiendasCollection = db.collection('encomiendas');
+
+export const getEncomiendas = async (): Promise<Encomienda[]> => {
+  const snapshot = await encomiendasCollection.orderBy('numeroComprobante', 'desc').get();
+  return snapshot.docs.map(doc => ({
+    id: doc.id,
+    ...doc.data(),
+  } as Encomienda));
+};
+
+export const addEncomienda = async (encomienda: Omit<Encomienda, 'id' | 'numeroComprobante'>): Promise<string> => {
+  // Get the latest encomienda to determine the new numeroComprobante
+  const lastEncomiendaSnapshot = await encomiendasCollection.orderBy('numeroComprobante', 'desc').limit(1).get();
+  let newNumeroComprobante = 1;
+  if (!lastEncomiendaSnapshot.empty) {
+    const lastEncomienda = lastEncomiendaSnapshot.docs[0].data() as Encomienda;
+    newNumeroComprobante = (lastEncomienda.numeroComprobante || 0) + 1;
+  }
+  
+  const encomiendaConNumero = {
+    ...encomienda,
+    numeroComprobante: newNumeroComprobante,
+  };
+
+  const docRef = await encomiendasCollection.add(encomiendaConNumero);
+  return docRef.id;
+};
+
+export const updateEncomienda = async (id: string, data: Partial<Encomienda>): Promise<void> => {
+  return encomiendasCollection.doc(id).update(data);
+};
+
+export const deleteEncomienda = async (id: string): Promise<void> => {
+  return encomiendasCollection.doc(id).delete();
+};
+
+export const updateEncomiendaStatus = async (id: string, estado: EstadoEnvio, user: string): Promise<void> => {
+  const updateData: { estado: EstadoEnvio, entregoUsuario?: string } = { estado };
+  if (estado === EstadoEnvio.Entregado) {
+    updateData.entregoUsuario = user;
+  }
+  return encomiendasCollection.doc(id).update(updateData);
+};
+
+export const updateEncomiendaFirma = async (id: string, firma: Firma, type: 'entrega' | 'recibo'): Promise<void> => {
+    const fieldToUpdate = type === 'entrega' ? 'firmaEntrega' : 'firmaRecibo';
+    return encomiendasCollection.doc(id).update({
+        [fieldToUpdate]: firma
+    });
+};
