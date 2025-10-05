@@ -6,19 +6,21 @@ import { addEncomienda, updateEncomienda } from '../services/encomiendaService';
 import firebase from 'firebase/compat/app';
 import { useAuth } from '../hooks/useAuth';
 
-
-const InputField: React.FC<React.InputHTMLAttributes<HTMLInputElement | HTMLTextAreaElement>> = (props) => (
-  <input {...props} className="input-style w-full" />
+const FormSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+    <div className="bg-gray-50 p-5 rounded-lg border border-gray-200">
+        <h3 className="text-lg font-semibold text-gray-800 mb-4">{title}</h3>
+        <div className="space-y-4">
+            {children}
+        </div>
+    </div>
 );
 
-const SelectField: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = (props) => (
-    <select {...props} className="input-style w-full" />
+const FormField: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+    <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+        {children}
+    </div>
 );
-
-const Label: React.FC<{htmlFor: string; children: React.ReactNode}> = ({htmlFor, children}) => (
-    <label htmlFor={htmlFor} className="block text-sm font-medium text-gray-700 mb-1">{children}</label>
-);
-
 
 const EncomiendaForm: React.FC<{
   isOpen: boolean;
@@ -117,88 +119,85 @@ const EncomiendaForm: React.FC<{
         setLoading(false);
         }
     };
+    
+    const inputStyle = "w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors";
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={encomienda ? 'Editar Encomienda' : 'Nueva Encomienda'}>
       <form onSubmit={handleSubmit} className="space-y-6">
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Column 1: Destinatario y Remitente */}
             <div className="space-y-6">
-                <div className="p-4 border rounded-lg space-y-4">
-                    <h3 className="text-xl font-semibold text-gray-700">Destinatario</h3>
-                    <InputField name="destinatario" placeholder="Nombre Destinatario" value={formData.destinatario} onChange={handleChange} required />
-                    <InputField name="domicilio" placeholder="Domicilio" value={formData.domicilio} onChange={handleChange} required />
-                </div>
-                <div className="p-4 border rounded-lg space-y-4">
-                    <h3 className="text-xl font-semibold text-gray-700">Remitente</h3>
-                    <InputField name="remitente" placeholder="Nombre Remitente" value={formData.remitente} onChange={handleChange} required />
-                    <InputField name="remitenteDomicilio" placeholder="Domicilio Remitente" value={formData.remitenteDomicilio} onChange={handleChange} required />
-                </div>
+                <FormSection title="Destinatario">
+                    <FormField label="Nombre y Apellido">
+                        <input name="destinatario" value={formData.destinatario} onChange={handleChange} required className={inputStyle} />
+                    </FormField>
+                    <FormField label="Domicilio">
+                        <input name="domicilio" value={formData.domicilio} onChange={handleChange} required className={inputStyle} />
+                    </FormField>
+                </FormSection>
+                <FormSection title="Remitente">
+                    <FormField label="Nombre y Apellido">
+                        <input name="remitente" value={formData.remitente} onChange={handleChange} required className={inputStyle} />
+                    </FormField>
+                    <FormField label="Domicilio">
+                        <input name="remitenteDomicilio" value={formData.remitenteDomicilio} onChange={handleChange} required className={inputStyle} />
+                    </FormField>
+                </FormSection>
             </div>
 
-            {/* Column 2: Contenido y Pago */}
             <div className="space-y-6">
-                <div className="p-4 border rounded-lg space-y-4">
-                    <h3 className="text-xl font-semibold text-gray-700">Contenido</h3>
-                    <InputField name="diceContener" placeholder="Dice Contener" value={formData.diceContener} onChange={handleChange} required />
+                <FormSection title="Contenido">
+                    <FormField label="Dice Contener">
+                        <input name="diceContener" value={formData.diceContener} onChange={handleChange} required className={inputStyle} />
+                    </FormField>
                     <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <Label htmlFor="cantidad">Cantidad</Label>
-                        <InputField id="cantidad" name="cantidad" type="number" value={formData.cantidad} onChange={handleChange} required />
-                      </div>
-                      <div>
-                        <Label htmlFor="valorDeclarado">Valor Declarado</Label>
-                        <InputField id="valorDeclarado" name="valorDeclarado" type="number" placeholder="$" value={formData.valorDeclarado} onChange={handleChange} />
-                      </div>
+                        <FormField label="Cantidad">
+                            <input name="cantidad" type="number" value={formData.cantidad} onChange={handleChange} required className={inputStyle} />
+                        </FormField>
+                        <FormField label="Valor Declarado ($)">
+                            <input name="valorDeclarado" type="number" value={formData.valorDeclarado} onChange={handleChange} className={inputStyle} />
+                        </FormField>
                     </div>
-                </div>
-                 <div className="p-4 border rounded-lg space-y-4">
-                    <h3 className="text-xl font-semibold text-gray-700">Pago</h3>
+                </FormSection>
+                 <FormSection title="Pago">
                     <div className="grid grid-cols-2 gap-4">
-                      <div>
-                         <Label htmlFor="pagoEn">Pago en</Label>
-                         <SelectField id="pagoEn" name="pagoEn" value={formData.pagoEn} onChange={handleChange}>
-                            {Object.values(PagoEn).map(p => <option key={p} value={p}>{p}</option>)}
-                         </SelectField>
-                      </div>
-                      <div>
-                         <Label htmlFor="abonoEn">Abono en</Label>
-                         <SelectField id="abonoEn" name="abonoEn" value={formData.abonoEn} onChange={handleChange}>
-                            {Object.values(AbonoEn).map(p => <option key={p} value={p}>{p}</option>)}
-                         </SelectField>
-                      </div>
+                        <FormField label="Pago en">
+                            <select name="pagoEn" value={formData.pagoEn} onChange={handleChange} className={inputStyle}>
+                                {Object.values(PagoEn).map(p => <option key={p} value={p}>{p}</option>)}
+                            </select>
+                        </FormField>
+                        <FormField label="Abono en">
+                            <select name="abonoEn" value={formData.abonoEn} onChange={handleChange} className={inputStyle}>
+                                {Object.values(AbonoEn).map(p => <option key={p} value={p}>{p}</option>)}
+                            </select>
+                        </FormField>
                     </div>
                     <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <Label htmlFor="precio">Precio</Label>
-                            <InputField id="precio" name="precio" type="number" placeholder="$" value={formData.precio} onChange={handleChange} required />
-                        </div>
-                        <div>
-                            <Label htmlFor="contrareembolso">Contrareembolso</Label>
-                            <InputField id="contrareembolso" name="contrareembolso" type="number" placeholder="$" value={formData.contrareembolso} onChange={handleChange} />
-                        </div>
+                        <FormField label="Precio ($)">
+                            <input name="precio" type="number" value={formData.precio} onChange={handleChange} required className={inputStyle} />
+                        </FormField>
+                        <FormField label="Contrareembolso ($)">
+                            <input name="contrareembolso" type="number" value={formData.contrareembolso} onChange={handleChange} className={inputStyle} />
+                        </FormField>
                     </div>
-                 </div>
+                 </FormSection>
             </div>
         </div>
         
-        {/* Observaciones */}
-        <div className="p-4 border rounded-lg">
-           <h3 className="text-xl font-semibold text-gray-700 mb-2">Observaciones</h3>
+        <FormSection title="Observaciones">
            <textarea
              name="observaciones"
              placeholder="Detalles adicionales..."
              value={formData.observaciones}
              onChange={handleChange}
-             className="input-style w-full min-h-[80px]"
+             className={`${inputStyle} min-h-[80px]`}
            />
-        </div>
+        </FormSection>
 
-        {/* Botones de Acción */}
         <div className="flex justify-end gap-4 pt-4">
-          <button type="button" onClick={onClose} className="btn-secondary">Cancelar</button>
-          <button type="submit" className="btn-primary" disabled={loading}>
+          <button type="button" onClick={onClose} className="bg-gray-200 text-gray-800 font-bold py-2 px-5 rounded-lg hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400 transition-all duration-300">Cancelar</button>
+          <button type="submit" className="bg-primary-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300 disabled:opacity-50" disabled={loading}>
             {loading ? 'Guardando...' : 'Guardar Encomienda'}
           </button>
         </div>

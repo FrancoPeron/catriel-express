@@ -116,7 +116,7 @@ const ResumenPage: React.FC = () => {
     if (loading) return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
 
     const StatCard = ({ title, value, detail }: { title: string, value: string | number, detail?: string }) => (
-        <div className="bg-white p-6 rounded-xl shadow-md transform hover:scale-105 transition-transform duration-300">
+        <div className="bg-white p-6 rounded-xl shadow-md transform hover:scale-105 transition-transform duration-300 border-l-4 border-primary-400">
             <h3 className="text-lg font-semibold text-gray-500">{title}</h3>
             <p className="text-4xl font-bold text-gray-800 mt-2">{value}</p>
             {detail && <p className="text-sm text-gray-400 mt-1">{detail}</p>}
@@ -124,11 +124,10 @@ const ResumenPage: React.FC = () => {
     );
 
     return (
-        <div className="container mx-auto p-4 md:p-8">
-            <h1 className="text-4xl font-bold text-gray-800 mb-8">Resumen de Cuentas</h1>
+        <div className="container mx-auto p-4 md:p-8 space-y-10">
+            <h1 className="text-4xl font-bold text-gray-800">Resumen de Cuentas</h1>
             
-            {/* Resumen Diario y Mensual */}
-            <div className="mb-12">
+            <section>
                 <h2 className="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Rendimiento</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                     <StatCard title="Ganado Hoy" value={`$${resumenHoy.total.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidad} encomiendas`} />
@@ -136,30 +135,28 @@ const ResumenPage: React.FC = () => {
                     <StatCard title="Ganado este Mes" value={`$${resumenMes.total.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidad} encomiendas`} />
                     <StatCard title="Efectivo este Mes" value={`$${resumenMes.efectivo.toLocaleString('es-AR')}`} />
                 </div>
-            </div>
+            </section>
 
-            {/* Exportar por rango */}
-            <div className="mb-12 bg-white p-6 rounded-xl shadow-lg">
+            <section className="bg-white p-6 rounded-xl shadow-lg">
                 <h2 className="text-2xl font-semibold text-gray-700 mb-4">Exportar Resumen por Fecha</h2>
                 <div className="flex flex-col md:flex-row items-center gap-4">
-                    <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="input-style"/>
+                    <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"/>
                     <span className="text-gray-500">hasta</span>
-                    <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="input-style"/>
-                    <button onClick={handleGenerarExcel} className="bg-green-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-green-700 transition-colors">Generar Excel</button>
+                    <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"/>
+                    <button onClick={handleGenerarExcel} className="bg-primary-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300">Generar Excel</button>
                 </div>
-            </div>
+            </section>
 
-            {/* Cuentas Corrientes */}
-            <div className="bg-white p-6 rounded-xl shadow-lg">
+            <section className="bg-white p-6 rounded-xl shadow-lg">
                 <h2 className="text-2xl font-semibold text-gray-700 mb-4">Cuentas Corrientes del Mes</h2>
                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
                     <StatCard title="Total Adeudado" value={`$${cuentasCorrientesMes.total.toLocaleString('es-AR')}`} />
                     <StatCard title="Encomiendas CC" value={cuentasCorrientesMes.cantidad} />
                  </div>
-                 <button onClick={handleGenerarExcelCC} className="bg-blue-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-blue-700 transition-colors">
+                 <button onClick={handleGenerarExcelCC} className="bg-primary-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300">
                     Generar Lista de Cuentas Corrientes
                  </button>
-            </div>
+            </section>
         </div>
     );
 };

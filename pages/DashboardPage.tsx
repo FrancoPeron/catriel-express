@@ -76,25 +76,25 @@ const DashboardPage: React.FC = () => {
           <h1 className="text-3xl font-bold text-gray-800">Panel de Encomiendas</h1>
           <button
             onClick={() => handleOpenModal()}
-            className="bg-primary-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-primary-700 transition-colors"
+            className="bg-primary-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300"
           >
             Nueva Encomienda
           </button>
         </div>
 
         {/* Filters and Search */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
           <input
             type="text"
             placeholder="Buscar por N°, nombre, dirección..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
           />
           <select 
             value={filterEstado}
             onChange={e => setFilterEstado(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
           >
             <option value="">Todos los Estados</option>
             {Object.values(EstadoEnvio).map(estado => <option key={estado} value={estado}>{estado}</option>)}
@@ -102,7 +102,7 @@ const DashboardPage: React.FC = () => {
           <select 
             value={filterAbono}
             onChange={e => setFilterAbono(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
           >
             <option value="">Todos los Abonos</option>
             {Object.values(AbonoEn).map(pago => <option key={pago} value={pago}>{pago}</option>)}
