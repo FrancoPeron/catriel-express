@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Encomienda, EstadoEnvio, Firma } from '../types';
 import { deleteEncomienda, updateEncomiendaStatus } from '../services/encomiendaService';
 import { useAuth } from '../hooks/useAuth';
@@ -6,7 +6,6 @@ import SignaturePad from './SignaturePad';
 import Modal from './Modal';
 import { generateEncomiendaPDF } from '../services/pdfService';
 import { updateEncomiendaFirma } from '../services/encomiendaService';
-
 
 const EncomiendaList: React.FC<{
   encomiendas: Encomienda[];
@@ -21,6 +20,18 @@ const EncomiendaList: React.FC<{
   const [firmaType, setFirmaType] = useState<'entrega' | 'recibo'>('entrega');
   const [aclaracion, setAclaracion] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [statusMenuOpenId, setStatusMenuOpenId] = useState<string | null>(null);
+  const statusMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (statusMenuRef.current && !statusMenuRef.current.contains(event.target as Node)) {
+        setStatusMenuOpenId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const handleDelete = async (id: string) => {
     if (window.confirm('¿Estás seguro de que quieres eliminar esta encomienda?')) {
@@ -36,12 +47,20 @@ const EncomiendaList: React.FC<{
   };
 
   const handleStatusChange = async (id: string, newStatus: EstadoEnvio) => {
+    if (newStatus === EstadoEnvio.Entregado) {
+        if (!window.confirm('¿Estás seguro de que quieres marcar esta encomienda como "Entregado"? Esta acción no se puede deshacer.')) {
+            setStatusMenuOpenId(null);
+            return;
+        }
+    }
     try {
       await updateEncomiendaStatus(id, newStatus, user?.displayName || user?.email || 'Desconocido');
       onUpdateSuccess();
     } catch (error) {
       console.error("Error updating status: ", error);
       alert('Error al actualizar el estado');
+    } finally {
+        setStatusMenuOpenId(null);
     }
   };
   
@@ -97,11 +116,27 @@ const EncomiendaList: React.FC<{
             return `${baseClasses} bg-gray-100 text-gray-800`;
     }
   };
+  
+  const StatusButton = ({ status, onClick, icon }: { status: EstadoEnvio, onClick: () => void, icon: React.ReactNode }) => (
+    <button onClick={onClick} className="w-full flex items-center gap-3 px-4 py-2 text-sm text-left text-gray-700 hover:bg-gray-100 transition-colors">
+        {icon}
+        <span>{status}</span>
+    </button>
+  );
 
   const InfoField = ({ label, value }: { label: string, value: React.ReactNode }) => (
     <div>
         <p className="text-sm text-gray-500">{label}</p>
         <p className="font-semibold text-gray-800 break-words">{value || 'N/A'}</p>
+    </div>
+  );
+  
+  const InfoCard = ({ title, children }: { title: string, children: React.ReactNode }) => (
+    <div className="bg-gray-50 p-4 rounded-lg border">
+        <h4 className="text-md font-semibold text-gray-700 mb-3">{title}</h4>
+        <div className="space-y-3">
+            {children}
+        </div>
     </div>
   );
 
@@ -111,16 +146,21 @@ const EncomiendaList: React.FC<{
     const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&color=fff&size=64`;
 
     return (
-        <div>
-            <p className="text-sm font-medium text-gray-500 mb-1">{label}</p>
-            <div className="flex items-center gap-2">
-                <img src={avatarUrl} alt={name} className="w-9 h-9 rounded-full object-cover" />
-                <span className="font-semibold text-gray-800">{name}</span>
+        <div className="flex items-center gap-3">
+            <img src={avatarUrl} alt={name} className="w-10 h-10 rounded-full object-cover" />
+            <div>
+                <p className="text-sm text-gray-500">{label}</p>
+                <p className="font-semibold text-gray-800">{name}</p>
             </div>
         </div>
     );
   };
-
+  
+  const ActionButton = ({ onClick, children, className }: { onClick: () => void, children: React.ReactNode, className?: string}) => (
+    <button onClick={onClick} className={`flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-300 transform hover:scale-105 ${className}`}>
+        {children}
+    </button>
+  );
 
   return (
     <>
@@ -153,62 +193,91 @@ const EncomiendaList: React.FC<{
                 </div>
 
                 {/* Body - Collapsible */}
-                <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isExpanded ? 'max-h-[1000px]' : 'max-h-0'}`}>
-                    <div className="px-5 pb-5 border-t border-gray-200 pt-5">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6">
-                            {/* Col 1: Remitente/Destinatario */}
-                            <div className="space-y-6">
-                                <InfoField label="Destinatario" value={encomienda.destinatario} />
+                <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isExpanded ? 'max-h-[1500px]' : 'max-h-0'}`}>
+                    <div className="px-5 pb-5 border-t border-gray-200 pt-5 space-y-6">
+                        {/* Row 1: Remitente y Destino */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <InfoCard title="Remitente">
+                                <InfoField label="Nombre y Apellido" value={encomienda.remitente} />
+                                <InfoField label="Domicilio" value={encomienda.remitenteDomicilio} />
+                            </InfoCard>
+                            <InfoCard title="Destinatario">
+                                <InfoField label="Nombre y Apellido" value={encomienda.destinatario} />
                                 <InfoField label="Domicilio" value={encomienda.domicilio} />
-                                <div className="border-t pt-4">
-                                    <InfoField label="Remitente" value={encomienda.remitente} />
-                                    <InfoField label="Domicilio Remitente" value={encomienda.remitenteDomicilio} />
-                                </div>
-                            </div>
-                            {/* Col 2: Pago/Observaciones */}
-                            <div className="space-y-4">
-                               <div className="bg-gray-50 p-4 rounded-lg border">
-                                   <div className="grid grid-cols-2 gap-4">
-                                        <InfoField label="Abono en" value={encomienda.abonoEn} />
-                                        <InfoField label="Pago en" value={encomienda.pagoEn} />
-                                   </div>
-                                   <div className="mt-4 pt-4 border-t">
-                                        <InfoField label="Precio" value={<span className="text-lg font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
-                                   </div>
-                               </div>
-                               <InfoField label="Observaciones" value={encomienda.observaciones} />
-                            </div>
+                            </InfoCard>
                         </div>
                         
-                        {/* Users */}
-                        <div className="border-t my-5"></div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {/* Row 2: Contenido */}
+                        <InfoCard title="Contenido del Paquete">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                               <InfoField label="Dice Contener" value={encomienda.diceContener} />
+                               <InfoField label="Cantidad" value={encomienda.cantidad} />
+                               <InfoField label="Valor Declarado" value={`$${encomienda.valorDeclarado.toLocaleString('es-AR')}`} />
+                            </div>
+                            {encomienda.observaciones && <InfoField label="Observaciones" value={encomienda.observaciones} />}
+                        </InfoCard>
+                        
+                        {/* Row 3: Pago */}
+                        <InfoCard title="Información de Pago">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <InfoField label="Abono en" value={encomienda.abonoEn} />
+                                <InfoField label="Pago en" value={encomienda.pagoEn} />
+                                <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
+                                <InfoField label="Precio" value={<span className="text-lg font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
+                            </div>
+                        </InfoCard>
+                        
+                        {/* Row 4: Usuarios */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                              <UserField label="Recibió" name={encomienda.recibioUsuario} />
                              <UserField label="Entregó" name={encomienda.entregoUsuario} />
                         </div>
 
-                        {/* Actions */}
-                        <div className="border-t my-5"></div>
-                        <div className="space-y-4">
-                            <h4 className="text-md font-semibold text-gray-700">Acciones</h4>
-                            <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                   <span className="text-sm font-medium text-gray-600 mr-2">Cambiar Estado:</span>
-                                   <select
-                                        value={encomienda.estado}
-                                        onChange={(e) => handleStatusChange(encomienda.id!, e.target.value as EstadoEnvio)}
+                        {/* Row 5: Actions */}
+                        <div className="border-t pt-5">
+                            <h4 className="text-md font-semibold text-gray-700 mb-3">Acciones</h4>
+                            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
+                                {/* Status Changer */}
+                                <div className="relative" ref={statusMenuRef}>
+                                    <button 
+                                        onClick={() => setStatusMenuOpenId(encomienda.id!)}
                                         disabled={encomienda.estado === EstadoEnvio.Entregado}
-                                        className="w-full sm:w-auto p-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors disabled:bg-gray-100 disabled:cursor-not-allowed"
+                                        className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border bg-white hover:bg-gray-50 disabled:bg-gray-100 disabled:cursor-not-allowed transition-colors"
                                     >
-                                    {Object.values(EstadoEnvio).map(s => <option key={s} value={s}>{s}</option>)}
-                                    </select>
+                                        <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
+                                        <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                                    </button>
+                                    {statusMenuOpenId === encomienda.id && (
+                                        <div className="absolute left-0 bottom-full mb-2 w-48 bg-white rounded-md shadow-lg py-1 ring-1 ring-black ring-opacity-5 z-20">
+                                            <StatusButton status={EstadoEnvio.EnCamino} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} icon={<svg className="w-5 h-5 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>} />
+                                            <StatusButton status={EstadoEnvio.EnEntrega} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} icon={<svg className="w-5 h-5 text-blue-500" viewBox="0 0 20 20" fill="currentColor"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"></path></svg>} />
+                                            <StatusButton status={EstadoEnvio.Entregado} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.Entregado)} icon={<svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>} />
+                                        </div>
+                                    )}
                                 </div>
-                                <div className="flex items-center gap-2 flex-wrap justify-start">
-                                    <button onClick={() => openFirmaModal(encomienda, 'entrega')} className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${encomienda.firmaEntrega ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-white text-gray-800 hover:bg-gray-100 border'}`}>Firma Entrega</button>
-                                    <button onClick={() => openFirmaModal(encomienda, 'recibo')} className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${encomienda.firmaRecibo ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-white text-gray-800 hover:bg-gray-100 border'}`}>Firma Recibo</button>
-                                    <button onClick={() => handleGeneratePDF(encomienda)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-blue-100 text-blue-800 hover:bg-blue-200">PDF</button>
-                                    <button onClick={() => onEdit(encomienda)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-yellow-100 text-yellow-800 hover:bg-yellow-200">Editar</button>
-                                    <button onClick={() => handleDelete(encomienda.id!)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-red-100 text-red-800 hover:bg-red-200">Borrar</button>
+                                
+                                {/* Action Buttons */}
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <ActionButton onClick={() => openFirmaModal(encomienda, 'entrega')} className={encomienda.firmaEntrega ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}>
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L16.732 3.732z"></path></svg>
+                                        <span>Firma Entrega</span>
+                                    </ActionButton>
+                                    <ActionButton onClick={() => openFirmaModal(encomienda, 'recibo')} className={encomienda.firmaRecibo ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}>
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L16.732 3.732z"></path></svg>
+                                        <span>Firma Recibo</span>
+                                    </ActionButton>
+                                    <ActionButton onClick={() => handleGeneratePDF(encomienda)} className="bg-blue-100 text-blue-800">
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                        <span>PDF</span>
+                                    </ActionButton>
+                                    <ActionButton onClick={() => onEdit(encomienda)} className="bg-yellow-100 text-yellow-800">
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                                        <span>Editar</span>
+                                    </ActionButton>
+                                    <ActionButton onClick={() => handleDelete(encomienda.id!)} className="bg-red-100 text-red-800">
+                                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                       <span>Borrar</span>
+                                    </ActionButton>
                                 </div>
                             </div>
                         </div>

@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { Encomienda, EstadoEnvio, AbonoEn, PagoEn } from '../types';
 import Modal from './Modal';
@@ -7,7 +6,7 @@ import firebase from 'firebase/compat/app';
 import { useAuth } from '../hooks/useAuth';
 
 const FormSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-    <div className="bg-gray-50 p-5 rounded-lg border border-gray-200">
+    <div className="bg-gray-50 p-5 rounded-lg border border-gray-200 h-full">
         <h3 className="text-lg font-semibold text-gray-800 mb-4">{title}</h3>
         <div className="space-y-4">
             {children}
@@ -126,65 +125,64 @@ const EncomiendaForm: React.FC<{
     <Modal isOpen={isOpen} onClose={onClose} title={encomienda ? 'Editar Encomienda' : 'Nueva Encomienda'}>
       <form onSubmit={handleSubmit} className="space-y-6">
         
+        {/* Row 1: Remitente y Destinatario */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-6">
-                <FormSection title="Destinatario">
-                    <FormField label="Nombre y Apellido">
-                        <input name="destinatario" value={formData.destinatario} onChange={handleChange} required className={inputStyle} />
-                    </FormField>
-                    <FormField label="Domicilio">
-                        <input name="domicilio" value={formData.domicilio} onChange={handleChange} required className={inputStyle} />
-                    </FormField>
-                </FormSection>
-                <FormSection title="Remitente">
-                    <FormField label="Nombre y Apellido">
-                        <input name="remitente" value={formData.remitente} onChange={handleChange} required className={inputStyle} />
-                    </FormField>
-                    <FormField label="Domicilio">
-                        <input name="remitenteDomicilio" value={formData.remitenteDomicilio} onChange={handleChange} required className={inputStyle} />
-                    </FormField>
-                </FormSection>
-            </div>
-
-            <div className="space-y-6">
-                <FormSection title="Contenido">
-                    <FormField label="Dice Contener">
-                        <input name="diceContener" value={formData.diceContener} onChange={handleChange} required className={inputStyle} />
-                    </FormField>
-                    <div className="grid grid-cols-2 gap-4">
-                        <FormField label="Cantidad">
-                            <input name="cantidad" type="number" value={formData.cantidad} onChange={handleChange} required className={inputStyle} />
-                        </FormField>
-                        <FormField label="Valor Declarado ($)">
-                            <input name="valorDeclarado" type="number" value={formData.valorDeclarado} onChange={handleChange} className={inputStyle} />
-                        </FormField>
-                    </div>
-                </FormSection>
-                 <FormSection title="Pago">
-                    <div className="grid grid-cols-2 gap-4">
-                        <FormField label="Pago en">
-                            <select name="pagoEn" value={formData.pagoEn} onChange={handleChange} className={inputStyle}>
-                                {Object.values(PagoEn).map(p => <option key={p} value={p}>{p}</option>)}
-                            </select>
-                        </FormField>
-                        <FormField label="Abono en">
-                            <select name="abonoEn" value={formData.abonoEn} onChange={handleChange} className={inputStyle}>
-                                {Object.values(AbonoEn).map(p => <option key={p} value={p}>{p}</option>)}
-                            </select>
-                        </FormField>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                        <FormField label="Precio ($)">
-                            <input name="precio" type="number" value={formData.precio} onChange={handleChange} required className={inputStyle} />
-                        </FormField>
-                        <FormField label="Contrareembolso ($)">
-                            <input name="contrareembolso" type="number" value={formData.contrareembolso} onChange={handleChange} className={inputStyle} />
-                        </FormField>
-                    </div>
-                 </FormSection>
-            </div>
+            <FormSection title="Remitente">
+                <FormField label="Nombre y Apellido">
+                    <input name="remitente" value={formData.remitente} onChange={handleChange} required className={inputStyle} />
+                </FormField>
+                <FormField label="Domicilio">
+                    <input name="remitenteDomicilio" value={formData.remitenteDomicilio} onChange={handleChange} required className={inputStyle} />
+                </FormField>
+            </FormSection>
+            <FormSection title="Destinatario">
+                <FormField label="Nombre y Apellido">
+                    <input name="destinatario" value={formData.destinatario} onChange={handleChange} required className={inputStyle} />
+                </FormField>
+                <FormField label="Domicilio">
+                    <input name="domicilio" value={formData.domicilio} onChange={handleChange} required className={inputStyle} />
+                </FormField>
+            </FormSection>
         </div>
+
+        {/* Row 2: Contenido */}
+        <FormSection title="Contenido">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <FormField label="Dice Contener">
+                    <input name="diceContener" value={formData.diceContener} onChange={handleChange} required className={inputStyle} />
+                </FormField>
+                <FormField label="Cantidad">
+                    <input name="cantidad" type="number" value={formData.cantidad} onChange={handleChange} required className={inputStyle} />
+                </FormField>
+                <FormField label="Valor Declarado ($)">
+                    <input name="valorDeclarado" type="number" value={formData.valorDeclarado} onChange={handleChange} className={inputStyle} />
+                </FormField>
+            </div>
+        </FormSection>
+
+        {/* Row 3: Pago */}
+        <FormSection title="Pago">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <FormField label="Pago en">
+                    <select name="pagoEn" value={formData.pagoEn} onChange={handleChange} className={inputStyle}>
+                        {Object.values(PagoEn).map(p => <option key={p} value={p}>{p}</option>)}
+                    </select>
+                </FormField>
+                <FormField label="Abono en">
+                    <select name="abonoEn" value={formData.abonoEn} onChange={handleChange} className={inputStyle}>
+                        {Object.values(AbonoEn).map(p => <option key={p} value={p}>{p}</option>)}
+                    </select>
+                </FormField>
+                <FormField label="Precio ($)">
+                    <input name="precio" type="number" value={formData.precio} onChange={handleChange} required className={inputStyle} />
+                </FormField>
+                <FormField label="Contrareembolso ($)">
+                    <input name="contrareembolso" type="number" value={formData.contrareembolso} onChange={handleChange} className={inputStyle} />
+                </FormField>
+            </div>
+        </FormSection>
         
+        {/* Row 4: Observaciones */}
         <FormSection title="Observaciones">
            <textarea
              name="observaciones"
