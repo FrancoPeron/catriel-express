@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { db } from '../firebase';
 import { Encomienda, EstadoEnvio, AbonoEn } from '../types';
@@ -72,16 +71,6 @@ const DashboardPage: React.FC = () => {
   return (
     <div className="container mx-auto p-4 md:p-8">
       <div className="bg-white p-6 rounded-2xl shadow-lg">
-        <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
-          <h1 className="text-3xl font-bold text-gray-800">Panel de Encomiendas</h1>
-          <button
-            onClick={() => handleOpenModal()}
-            className="bg-primary-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300"
-          >
-            Nueva Encomienda
-          </button>
-        </div>
-
         {/* Filters and Search */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
           <input
@@ -116,6 +105,16 @@ const DashboardPage: React.FC = () => {
           onUpdateSuccess={fetchEncomiendas}
         />
       </div>
+
+      <button
+        onClick={() => handleOpenModal()}
+        className="fixed bottom-8 right-8 bg-primary-500 text-white rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300"
+        aria-label="Nueva Encomienda"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+        </svg>
+      </button>
 
       {isModalOpen && (
         <EncomiendaForm
