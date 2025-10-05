@@ -72,13 +72,13 @@ const DashboardPage: React.FC = () => {
     <div className="container mx-auto p-4 md:p-8">
       <div className="bg-white p-6 rounded-2xl shadow-lg">
         {/* Filters and Search */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
           <input
             type="text"
             placeholder="Buscar por N°, nombre, dirección..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors md:col-span-2"
           />
           <select 
             value={filterEstado}

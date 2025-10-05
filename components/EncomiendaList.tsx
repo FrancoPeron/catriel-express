@@ -84,6 +84,20 @@ const EncomiendaList: React.FC<{
     return <p className="text-center text-gray-500 py-8">No se encontraron encomiendas.</p>;
   }
   
+  const getStatusBadge = (status: EstadoEnvio) => {
+    const baseClasses = 'px-2.5 py-1 text-xs font-medium rounded-full inline-block';
+    switch (status) {
+        case EstadoEnvio.Entregado:
+            return `${baseClasses} bg-green-100 text-green-800`;
+        case EstadoEnvio.EnEntrega:
+            return `${baseClasses} bg-blue-100 text-blue-800`;
+        case EstadoEnvio.EnCamino:
+            return `${baseClasses} bg-yellow-100 text-yellow-800`;
+        default:
+            return `${baseClasses} bg-gray-100 text-gray-800`;
+    }
+  };
+
   const InfoField = ({ label, value }: { label: string, value: React.ReactNode }) => (
     <div>
         <p className="text-sm text-gray-500">{label}</p>
@@ -91,27 +105,47 @@ const EncomiendaList: React.FC<{
     </div>
   );
 
+  const UserField = ({ label, name }: { label: string, name?: string }) => {
+    if (!name) return <InfoField label={label} value="N/A" />;
+    
+    const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&color=fff&size=64`;
+
+    return (
+        <div>
+            <p className="text-sm font-medium text-gray-500 mb-1">{label}</p>
+            <div className="flex items-center gap-2">
+                <img src={avatarUrl} alt={name} className="w-9 h-9 rounded-full object-cover" />
+                <span className="font-semibold text-gray-800">{name}</span>
+            </div>
+        </div>
+    );
+  };
+
+
   return (
     <>
       <div className="space-y-4">
         {encomiendas.map((encomienda) => {
             const isExpanded = expandedId === encomienda.id;
             return (
-              <div key={encomienda.id} className="bg-white rounded-xl shadow p-5 border border-gray-200 hover:shadow-lg transition-shadow duration-300">
+              <div key={encomienda.id} className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-200">
                 {/* Header - Clickable */}
                 <div 
-                    className="flex flex-col sm:flex-row justify-between items-start sm:items-center cursor-pointer"
+                    className="flex flex-col sm:flex-row justify-between items-start sm:items-center cursor-pointer p-5"
                     onClick={() => setExpandedId(isExpanded ? null : encomienda.id!)}
                 >
-                  <div className="flex-1">
-                    <h2 className="text-xl font-bold text-gray-800">
-                      <span className="text-primary-600">N° {encomienda.numeroComprobante}</span> - {encomienda.destinatario}
+                  <div className="flex-1 mb-3 sm:mb-0">
+                    <h2 className="text-lg font-bold text-gray-800 flex items-center gap-3">
+                      <span className="text-primary-600">N° {encomienda.numeroComprobante}</span>
+                      <span className="text-gray-500 font-medium">-</span>
+                      <span>{encomienda.destinatario}</span>
                     </h2>
                     <p className="text-sm text-gray-500 mt-1">
-                        {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')} - <span className="font-medium">{encomienda.estado}</span>
+                        {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
                     </p>
                   </div>
-                  <div className="mt-3 sm:mt-0 flex items-center gap-4">
+                  <div className="flex items-center gap-4">
+                     <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
                     <svg xmlns="http://www.w3.org/2000/svg" className={`h-6 w-6 text-gray-500 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                     </svg>
@@ -119,59 +153,66 @@ const EncomiendaList: React.FC<{
                 </div>
 
                 {/* Body - Collapsible */}
-                <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isExpanded ? 'max-h-[1000px] pt-4 mt-4 border-t' : 'max-h-0'}`}>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-y-6 gap-x-6 mb-6">
-                        <div className="space-y-4">
-                            <InfoField label="Destinatario" value={encomienda.destinatario} />
-                            <InfoField label="Domicilio" value={encomienda.domicilio} />
-                        </div>
-                        <div className="space-y-4">
-                            <InfoField label="Remitente" value={encomienda.remitente} />
-                            <InfoField label="Domicilio Remitente" value={encomienda.remitenteDomicilio} />
-                        </div>
-                        <div className="space-y-4 bg-gray-50 p-4 rounded-lg">
-                            <InfoField label="Abono en" value={encomienda.abonoEn} />
-                            <InfoField label="Pago en" value={encomienda.pagoEn} />
-                            <InfoField label="Precio" value={<span className="text-lg font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
-                        </div>
-                        <div className="md:col-span-3 space-y-4">
-                             <InfoField label="Observaciones" value={encomienda.observaciones} />
-                        </div>
-                         <div className="space-y-4">
-                           <InfoField label="Recibió" value={encomienda.recibioUsuario} />
-                         </div>
-                         <div className="space-y-4">
-                            <InfoField label="Entregó" value={encomienda.entregoUsuario} />
-                         </div>
-                    </div>
-                    
-                    {/* Actions */}
-                    <div className="bg-gray-50 p-4 rounded-lg border-t mt-4">
-                        <h4 className="text-md font-semibold text-gray-700 mb-4">Acciones</h4>
-                        <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-                            <div className="flex items-center gap-2 flex-wrap">
-                               <span className="text-sm font-medium text-gray-600 mr-2">Estado:</span>
-                               <select
-                                value={encomienda.estado}
-                                onChange={(e) => handleStatusChange(encomienda.id!, e.target.value as EstadoEnvio)}
-                                className="w-full sm:w-auto p-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                                >
-                                {Object.values(EstadoEnvio).map(s => <option key={s} value={s}>{s}</option>)}
-                                </select>
+                <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isExpanded ? 'max-h-[1000px]' : 'max-h-0'}`}>
+                    <div className="px-5 pb-5 border-t border-gray-200 pt-5">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6">
+                            {/* Col 1: Remitente/Destinatario */}
+                            <div className="space-y-6">
+                                <InfoField label="Destinatario" value={encomienda.destinatario} />
+                                <InfoField label="Domicilio" value={encomienda.domicilio} />
+                                <div className="border-t pt-4">
+                                    <InfoField label="Remitente" value={encomienda.remitente} />
+                                    <InfoField label="Domicilio Remitente" value={encomienda.remitenteDomicilio} />
+                                </div>
                             </div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-sm font-medium text-gray-600 mr-2">Firmas:</span>
-                                <button onClick={() => openFirmaModal(encomienda, 'entrega')} className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${encomienda.firmaEntrega ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-white text-gray-800 hover:bg-gray-100 border'}`}>Entrega</button>
-                                <button onClick={() => openFirmaModal(encomienda, 'recibo')} className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${encomienda.firmaRecibo ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-white text-gray-800 hover:bg-gray-100 border'}`}>Recibo</button>
-                            </div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <button onClick={() => handleGeneratePDF(encomienda)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-blue-100 text-blue-800 hover:bg-blue-200">PDF</button>
-                                <button onClick={() => onEdit(encomienda)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-yellow-100 text-yellow-800 hover:bg-yellow-200">Editar</button>
-                                <button onClick={() => handleDelete(encomienda.id!)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-red-100 text-red-800 hover:bg-red-200">Borrar</button>
+                            {/* Col 2: Pago/Observaciones */}
+                            <div className="space-y-4">
+                               <div className="bg-gray-50 p-4 rounded-lg border">
+                                   <div className="grid grid-cols-2 gap-4">
+                                        <InfoField label="Abono en" value={encomienda.abonoEn} />
+                                        <InfoField label="Pago en" value={encomienda.pagoEn} />
+                                   </div>
+                                   <div className="mt-4 pt-4 border-t">
+                                        <InfoField label="Precio" value={<span className="text-lg font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
+                                   </div>
+                               </div>
+                               <InfoField label="Observaciones" value={encomienda.observaciones} />
                             </div>
                         </div>
-                    </div>
+                        
+                        {/* Users */}
+                        <div className="border-t my-5"></div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                             <UserField label="Recibió" name={encomienda.recibioUsuario} />
+                             <UserField label="Entregó" name={encomienda.entregoUsuario} />
+                        </div>
 
+                        {/* Actions */}
+                        <div className="border-t my-5"></div>
+                        <div className="space-y-4">
+                            <h4 className="text-md font-semibold text-gray-700">Acciones</h4>
+                            <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                   <span className="text-sm font-medium text-gray-600 mr-2">Cambiar Estado:</span>
+                                   <select
+                                        value={encomienda.estado}
+                                        onChange={(e) => handleStatusChange(encomienda.id!, e.target.value as EstadoEnvio)}
+                                        disabled={encomienda.estado === EstadoEnvio.Entregado}
+                                        className="w-full sm:w-auto p-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors disabled:bg-gray-100 disabled:cursor-not-allowed"
+                                    >
+                                    {Object.values(EstadoEnvio).map(s => <option key={s} value={s}>{s}</option>)}
+                                    </select>
+                                </div>
+                                <div className="flex items-center gap-2 flex-wrap justify-start">
+                                    <button onClick={() => openFirmaModal(encomienda, 'entrega')} className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${encomienda.firmaEntrega ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-white text-gray-800 hover:bg-gray-100 border'}`}>Firma Entrega</button>
+                                    <button onClick={() => openFirmaModal(encomienda, 'recibo')} className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${encomienda.firmaRecibo ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-white text-gray-800 hover:bg-gray-100 border'}`}>Firma Recibo</button>
+                                    <button onClick={() => handleGeneratePDF(encomienda)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-blue-100 text-blue-800 hover:bg-blue-200">PDF</button>
+                                    <button onClick={() => onEdit(encomienda)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-yellow-100 text-yellow-800 hover:bg-yellow-200">Editar</button>
+                                    <button onClick={() => handleDelete(encomienda.id!)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-red-100 text-red-800 hover:bg-red-200">Borrar</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
               </div>
             );
