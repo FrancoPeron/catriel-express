@@ -35,6 +35,7 @@ const EstadisticasPage: React.FC = () => {
     
     const resumenHoy = useMemo(() => {
         const encomiendasHoy = encomiendas.filter(e => {
+            if (!e.fechaCreacion?.toDate) return false;
             const fecha = e.fechaCreacion.toDate();
             fecha.setHours(0, 0, 0, 0);
             return fecha.getTime() === today.getTime();
@@ -57,7 +58,7 @@ const EstadisticasPage: React.FC = () => {
     }, [encomiendas, today]);
 
     const resumenMes = useMemo(() => {
-        const encomiendasMes = encomiendas.filter(e => e.fechaCreacion.toDate() >= startOfMonth);
+        const encomiendasMes = encomiendas.filter(e => e.fechaCreacion?.toDate && e.fechaCreacion.toDate() >= startOfMonth);
         
         const encomiendasEfectivo = encomiendasMes.filter(e => e.abonoEn === AbonoEn.Efectivo);
         const encomiendasTransferencia = encomiendasMes.filter(e => e.abonoEn === AbonoEn.Transferencia);
@@ -80,12 +81,16 @@ const EstadisticasPage: React.FC = () => {
             alert("Por favor, seleccione ambas fechas.");
             return;
         }
-        const start = new Date(startDate);
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999); // Include the whole end day
+        
+        // FIX: Correctly parse dates to avoid timezone issues.
+        // The input 'YYYY-MM-DD' can be treated as UTC midnight, which causes off-by-one day errors
+        // in some timezones. Appending the time ensures it's parsed in the user's local timezone.
+        const start = new Date(`${startDate}T00:00:00`);
+        const end = new Date(`${endDate}T23:59:59`);
 
         const dataToExport = encomiendas
             .filter(e => {
+                if (!e.fechaCreacion?.toDate) return false;
                 const fecha = e.fechaCreacion.toDate();
                 return fecha >= start && fecha <= end;
             })
@@ -104,7 +109,7 @@ const EstadisticasPage: React.FC = () => {
                 'Entregó': e.entregoUsuario || '',
             }));
         
-        exportToExcel(dataToExport, `Resumen_${startDate}_a_${endDate}.xlsx`);
+        exportToExcel(dataToExport, `Resumen_${startDate}_a_${endDate}${filterAbonoExport ? `_${filterAbonoExport}`: ''}.xlsx`);
     };
 
     if (loading) return <div className="flex justify-center items-center h-screen"><Spinner /></div>;

@@ -86,7 +86,7 @@ const EncomiendaList: React.FC<{
   }
   
   const getStatusBadge = (status: EstadoEnvio) => {
-    const baseClasses = 'px-2.5 py-1 text-xs font-medium rounded-full inline-block';
+    const baseClasses = 'px-3 py-1.5 text-sm font-semibold rounded-full inline-block';
     switch (status) {
         case EstadoEnvio.Entregado:
             return `${baseClasses} bg-green-100 text-green-800`;
