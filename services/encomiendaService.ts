@@ -1,11 +1,10 @@
-
 import { db } from '../firebase';
 import { Encomienda, EstadoEnvio, Firma } from '../types';
 
 const encomiendasCollection = db.collection('encomiendas');
 
-export const getEncomiendas = async (): Promise<Encomienda[]> => {
-  const snapshot = await encomiendasCollection.orderBy('numeroComprobante', 'desc').get();
+export const getEncomiendas = async (limit: number = 50): Promise<Encomienda[]> => {
+  const snapshot = await encomiendasCollection.orderBy('numeroComprobante', 'desc').limit(limit).get();
   return snapshot.docs.map(doc => ({
     id: doc.id,
     ...doc.data(),

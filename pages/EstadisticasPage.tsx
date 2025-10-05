@@ -77,16 +77,13 @@ const EstadisticasPage: React.FC = () => {
     }, [encomiendas, startOfMonth]);
     
     const handleGenerarExcel = () => {
-        if (!startDate || !endDate) {
-            alert("Por favor, seleccione ambas fechas.");
-            return;
-        }
-        
-        // FIX: Correctly parse dates to avoid timezone issues.
-        // The input 'YYYY-MM-DD' can be treated as UTC midnight, which causes off-by-one day errors
-        // in some timezones. Appending the time ensures it's parsed in the user's local timezone.
-        const start = new Date(`${startDate}T00:00:00`);
-        const end = new Date(`${endDate}T23:59:59`);
+        // Default to today if dates are not selected
+        const todayStr = new Date().toISOString().split('T')[0];
+        const startStr = startDate || todayStr;
+        const endStr = endDate || todayStr;
+
+        const start = new Date(`${startStr}T00:00:00`);
+        const end = new Date(`${endStr}T23:59:59`);
 
         const dataToExport = encomiendas
             .filter(e => {
@@ -109,7 +106,7 @@ const EstadisticasPage: React.FC = () => {
                 'Entregó': e.entregoUsuario || '',
             }));
         
-        exportToExcel(dataToExport, `Resumen_${startDate}_a_${endDate}${filterAbonoExport ? `_${filterAbonoExport}`: ''}.xlsx`);
+        exportToExcel(dataToExport, `Resumen_${startStr}_a_${endStr}${filterAbonoExport ? `_${filterAbonoExport}`: ''}.xlsx`);
     };
 
     if (loading) return <div className="flex justify-center items-center h-screen"><Spinner /></div>;

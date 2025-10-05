@@ -6,6 +6,8 @@ import EncomiendaForm from '../components/EncomiendaForm';
 import Spinner from '../components/Spinner';
 import { getEncomiendas } from '../services/encomiendaService';
 
+const ITEMS_PER_PAGE = 15;
+
 const DashboardPage: React.FC = () => {
   const [encomiendas, setEncomiendas] = useState<Encomienda[]>([]);
   const [loading, setLoading] = useState(true);
@@ -14,10 +16,12 @@ const DashboardPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterEstado, setFilterEstado] = useState<string>('');
   const [filterAbono, setFilterAbono] = useState<string>('');
-  
+  const [currentPage, setCurrentPage] = useState(1);
+
   const fetchEncomiendas = useCallback(() => {
     setLoading(true);
-    getEncomiendas()
+    // Limit load to 50 for better performance
+    getEncomiendas(50)
       .then(data => {
         setEncomiendas(data);
         setLoading(false);
@@ -31,6 +35,12 @@ const DashboardPage: React.FC = () => {
   useEffect(() => {
     fetchEncomiendas();
   }, [fetchEncomiendas]);
+  
+  // Reset to first page when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, filterEstado, filterAbono]);
+
 
   const handleOpenModal = (encomienda: Encomienda | null = null) => {
     setSelectedEncomienda(encomienda);
@@ -64,6 +74,14 @@ const DashboardPage: React.FC = () => {
       .filter(e => filterAbono === '' || e.abonoEn === filterAbono);
   }, [encomiendas, searchTerm, filterEstado, filterAbono]);
 
+  const pageCount = Math.ceil(filteredEncomiendas.length / ITEMS_PER_PAGE);
+  const paginatedEncomiendas = useMemo(() => {
+    return filteredEncomiendas.slice(
+      (currentPage - 1) * ITEMS_PER_PAGE,
+      currentPage * ITEMS_PER_PAGE
+    );
+  }, [filteredEncomiendas, currentPage]);
+  
   if (loading) {
     return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
   }
@@ -99,11 +117,35 @@ const DashboardPage: React.FC = () => {
         </div>
 
         <EncomiendaList
-          encomiendas={filteredEncomiendas}
+          encomiendas={paginatedEncomiendas}
           onEdit={handleOpenModal}
           onDeleteSuccess={fetchEncomiendas}
           onUpdateSuccess={fetchEncomiendas}
         />
+
+        {/* Pagination Controls */}
+        {pageCount > 1 && (
+            <div className="flex justify-center items-center gap-4 mt-8">
+                <button
+                    onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                    disabled={currentPage === 1}
+                    className="px-4 py-2 bg-gray-200 text-gray-800 font-semibold rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                    Anterior
+                </button>
+                <span className="text-gray-600 font-medium">
+                    Página {currentPage} de {pageCount}
+                </span>
+                <button
+                    onClick={() => setCurrentPage(prev => Math.min(prev + 1, pageCount))}
+                    disabled={currentPage === pageCount}
+                    className="px-4 py-2 bg-gray-200 text-gray-800 font-semibold rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                    Siguiente
+                </button>
+            </div>
+        )}
+
       </div>
 
       <button
