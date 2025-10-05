@@ -1,15 +1,14 @@
-
 import React, { useState, useEffect } from 'react';
 import { useAuth } from './hooks/useAuth';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
-import ResumenPage from './pages/ResumenPage';
+import EstadisticasPage from './pages/EstadisticasPage';
 import Navbar from './components/Navbar';
 import Spinner from './components/Spinner';
 
 export enum Page {
   Dashboard,
-  Resumen,
+  Estadisticas,
 }
 
 const App: React.FC = () => {
@@ -37,9 +36,9 @@ const App: React.FC = () => {
     switch (currentPage) {
       case Page.Dashboard:
         return <DashboardPage />;
-      case Page.Resumen:
+      case Page.Estadisticas:
         if (isAdmin) {
-          return <ResumenPage />;
+          return <EstadisticasPage />;
         }
         // Redirect to dashboard if not admin
         setCurrentPage(Page.Dashboard);

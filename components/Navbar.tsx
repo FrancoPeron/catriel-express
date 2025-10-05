@@ -1,4 +1,3 @@
-
 import React from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { Page } from '../App';
@@ -35,7 +34,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
             <nav className="hidden md:block ml-10">
               <div className="flex items-baseline space-x-4">
                 <NavLink page={Page.Dashboard}>Dashboard</NavLink>
-                {isAdmin && <NavLink page={Page.Resumen}>Resumen de Cuentas</NavLink>}
+                {isAdmin && <NavLink page={Page.Estadisticas}>Estadísticas</NavLink>}
               </div>
             </nav>
           </div>

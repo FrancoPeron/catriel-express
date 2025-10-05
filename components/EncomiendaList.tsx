@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import { Encomienda, EstadoEnvio, Firma } from '../types';
 import { deleteEncomienda, updateEncomiendaStatus } from '../services/encomiendaService';
@@ -21,6 +20,7 @@ const EncomiendaList: React.FC<{
   const [currentEncomienda, setCurrentEncomienda] = useState<Encomienda | null>(null);
   const [firmaType, setFirmaType] = useState<'entrega' | 'recibo'>('entrega');
   const [aclaracion, setAclaracion] = useState('');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const handleDelete = async (id: string) => {
     if (window.confirm('¿Estás seguro de que quieres eliminar esta encomienda?')) {
@@ -94,58 +94,71 @@ const EncomiendaList: React.FC<{
   return (
     <>
       <div className="space-y-4">
-        {encomiendas.map((encomienda) => (
-          <div key={encomienda.id} className="bg-white rounded-xl shadow p-5 border border-gray-200 hover:shadow-lg transition-shadow duration-300">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-4 border-b border-gray-200">
-              <div>
-                <h2 className="text-xl font-bold text-gray-800">
-                  <span className="text-primary-600">N° {encomienda.numeroComprobante}</span> - {encomienda.destinatario}
-                </h2>
-                <p className="text-sm text-gray-500 mt-1">Fecha: {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}</p>
-              </div>
-              <div className="mt-3 sm:mt-0">
-                <select
-                  value={encomienda.estado}
-                  onChange={(e) => handleStatusChange(encomienda.id!, e.target.value as EstadoEnvio)}
-                  className="w-full sm:w-auto p-2 border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+        {encomiendas.map((encomienda) => {
+            const isExpanded = expandedId === encomienda.id;
+            return (
+              <div key={encomienda.id} className="bg-white rounded-xl shadow p-5 border border-gray-200 hover:shadow-lg transition-shadow duration-300">
+                {/* Header - Clickable */}
+                <div 
+                    className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-4 border-b border-gray-200 cursor-pointer"
+                    onClick={() => setExpandedId(isExpanded ? null : encomienda.id!)}
                 >
-                  {Object.values(EstadoEnvio).map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-800">
+                      <span className="text-primary-600">N° {encomienda.numeroComprobante}</span> - {encomienda.destinatario}
+                    </h2>
+                    <p className="text-sm text-gray-500 mt-1">Fecha: {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}</p>
+                  </div>
+                  <div className="mt-3 sm:mt-0 flex items-center gap-4">
+                    <div onClick={(e) => e.stopPropagation()}>
+                        <select
+                        value={encomienda.estado}
+                        onChange={(e) => handleStatusChange(encomienda.id!, e.target.value as EstadoEnvio)}
+                        className="w-full sm:w-auto p-2 border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+                        >
+                        {Object.values(EstadoEnvio).map(s => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                    </div>
+                    <svg xmlns="http://www.w3.org/2000/svg" className={`h-6 w-6 text-gray-500 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Body - Collapsible */}
+                <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isExpanded ? 'max-h-screen pt-4' : 'max-h-0'}`}>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div className="space-y-4">
+                            <InfoField label="Destinatario" value={encomienda.destinatario} />
+                            <InfoField label="Domicilio" value={encomienda.domicilio} />
+                        </div>
+                        <div className="space-y-4">
+                            <InfoField label="Remitente" value={encomienda.remitente} />
+                            <InfoField label="Domicilio Remitente" value={encomienda.remitenteDomicilio} />
+                        </div>
+                        <div className="space-y-4 bg-gray-50 p-4 rounded-lg">
+                            <InfoField label="Abono en" value={encomienda.abonoEn} />
+                            <InfoField label="Precio" value={<span className="text-lg font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
+                        </div>
+                    </div>
+                </div>
+
+                {/* Footer Actions */}
+                <div className="flex flex-col md:flex-row justify-between items-center pt-4 border-t border-gray-200 gap-4 mt-4">
+                  <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-medium text-gray-600 mr-2">Firmas:</span>
+                        <button onClick={() => openFirmaModal(encomienda, 'entrega')} className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${encomienda.firmaEntrega ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'}`}>Entrega</button>
+                        <button onClick={() => openFirmaModal(encomienda, 'recibo')} className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${encomienda.firmaRecibo ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'}`}>Recibo</button>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                        <button onClick={() => handleGeneratePDF(encomienda)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-blue-100 text-blue-800 hover:bg-blue-200">PDF</button>
+                        <button onClick={() => onEdit(encomienda)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-yellow-100 text-yellow-800 hover:bg-yellow-200">Editar</button>
+                        <button onClick={() => handleDelete(encomienda.id!)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-red-100 text-red-800 hover:bg-red-200">Borrar</button>
+                  </div>
+                </div>
               </div>
-            </div>
-
-            {/* Body */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 py-4">
-               <div className="space-y-4">
-                    <InfoField label="Destinatario" value={encomienda.destinatario} />
-                    <InfoField label="Domicilio" value={encomienda.domicilio} />
-               </div>
-               <div className="space-y-4">
-                    <InfoField label="Remitente" value={encomienda.remitente} />
-                    <InfoField label="Domicilio Remitente" value={encomienda.remitenteDomicilio} />
-               </div>
-               <div className="space-y-4 bg-gray-50 p-4 rounded-lg">
-                    <InfoField label="Abono en" value={encomienda.abonoEn} />
-                    <InfoField label="Precio" value={<span className="text-lg font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
-               </div>
-            </div>
-
-            {/* Footer Actions */}
-            <div className="flex flex-col md:flex-row justify-between items-center pt-4 border-t border-gray-200 gap-4">
-               <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-medium text-gray-600 mr-2">Firmas:</span>
-                    <button onClick={() => openFirmaModal(encomienda, 'entrega')} className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${encomienda.firmaEntrega ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'}`}>Entrega</button>
-                    <button onClick={() => openFirmaModal(encomienda, 'recibo')} className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${encomienda.firmaRecibo ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'}`}>Recibo</button>
-               </div>
-               <div className="flex items-center gap-2 flex-wrap">
-                    <button onClick={() => handleGeneratePDF(encomienda)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-blue-100 text-blue-800 hover:bg-blue-200">PDF</button>
-                    <button onClick={() => onEdit(encomienda)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-yellow-100 text-yellow-800 hover:bg-yellow-200">Editar</button>
-                    <button onClick={() => handleDelete(encomienda.id!)} className="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors bg-red-100 text-red-800 hover:bg-red-200">Borrar</button>
-               </div>
-            </div>
-          </div>
-        ))}
+            );
+        })}
       </div>
 
       <Modal isOpen={isFirmaModalOpen} onClose={() => setIsFirmaModalOpen(false)} title={`Firma de ${firmaType === 'entrega' ? 'Entrega' : 'Recibo'}`}>

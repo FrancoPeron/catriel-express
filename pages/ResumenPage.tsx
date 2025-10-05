@@ -1,11 +1,10 @@
-
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { getEncomiendas } from '../services/encomiendaService';
 import { Encomienda, AbonoEn } from '../types';
 import Spinner from '../components/Spinner';
 import { exportToExcel } from '../services/excelService';
 
-const ResumenPage: React.FC = () => {
+const EstadisticasPage: React.FC = () => {
     const [encomiendas, setEncomiendas] = useState<Encomienda[]>([]);
     const [loading, setLoading] = useState(true);
     const [startDate, setStartDate] = useState('');
@@ -125,7 +124,7 @@ const ResumenPage: React.FC = () => {
 
     return (
         <div className="container mx-auto p-4 md:p-8 space-y-10">
-            <h1 className="text-4xl font-bold text-gray-800">Resumen de Cuentas</h1>
+            <h1 className="text-4xl font-bold text-gray-800">Estadísticas</h1>
             
             <section>
                 <h2 className="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Rendimiento</h2>
@@ -161,4 +160,4 @@ const ResumenPage: React.FC = () => {
     );
 };
 
-export default ResumenPage;
+export default EstadisticasPage;
