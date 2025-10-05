@@ -181,29 +181,26 @@ const EncomiendaList: React.FC<{
                         
                         {/* Contenido */}
                         <div className="border-t border-gray-200 pt-5">
-                            <h4 className="text-md font-semibold text-gray-700 mb-3">Contenido del Paquete</h4>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                                <InfoField label="Dice Contener" value={encomienda.diceContener} />
                                <InfoField label="Cantidad" value={encomienda.cantidad} />
                                <InfoField label="Valor Declarado" value={`$${encomienda.valorDeclarado.toLocaleString('es-AR')}`} />
-                               <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
                             </div>
                             {encomienda.observaciones && <div className="mt-4"><InfoField label="Observaciones" value={encomienda.observaciones} /></div>}
                         </div>
                         
                         {/* Pago */}
                         <div className="border-t border-gray-200 pt-5">
-                            <h4 className="text-md font-semibold text-gray-700 mb-3">Información de Pago</h4>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                 <InfoField label="Abono en" value={encomienda.abonoEn} />
                                 <InfoField label="Pago en" value={encomienda.pagoEn} />
+                                <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
                                 <InfoField label="Precio" value={<span className="text-lg font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
                             </div>
                         </div>
                         
                         {/* Usuarios */}
                         <div className="border-t border-gray-200 pt-5">
-                            <h4 className="text-md font-semibold text-gray-700 mb-3">Personal</h4>
                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                                 <UserField label="Recibió" name={encomienda.recibioUsuario} />
                                 {encomienda.entregoUsuario && <UserField label="Entregó" name={encomienda.entregoUsuario} />}
