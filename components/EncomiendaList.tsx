@@ -4,8 +4,9 @@ import { deleteEncomienda, updateEncomiendaStatus } from '../services/encomienda
 import { useAuth } from '../hooks/useAuth';
 import SignaturePad from './SignaturePad';
 import Modal from './Modal';
-import { generateEncomiendaPDF } from '../services/pdfService';
+import { generatePdfFromHtml } from '../services/pdfService';
 import { updateEncomiendaFirma } from '../services/encomiendaService';
+import ComprobanteHTML from './ComprobanteHTML';
 
 const EncomiendaList: React.FC<{
   encomiendas: Encomienda[];
@@ -19,6 +20,7 @@ const EncomiendaList: React.FC<{
   const [currentEncomienda, setCurrentEncomienda] = useState<Encomienda | null>(null);
   const [aclaracion, setAclaracion] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [encomiendaForPdf, setEncomiendaForPdf] = useState<Encomienda | null>(null);
 
   const handleDelete = async (id: string) => {
     if (window.confirm('¿Estás seguro de que quieres eliminar esta encomienda?')) {
@@ -78,8 +80,19 @@ const EncomiendaList: React.FC<{
   };
   
   const handleGeneratePDF = (encomienda: Encomienda) => {
-      generateEncomiendaPDF(encomienda);
+      setEncomiendaForPdf(encomienda);
   };
+
+  useEffect(() => {
+    if (encomiendaForPdf) {
+        // Use a timeout to ensure the component has rendered with the correct data and styles are applied
+        const timer = setTimeout(async () => {
+            await generatePdfFromHtml('comprobante-a-imprimir', `encomienda_${encomiendaForPdf.numeroComprobante}.pdf`);
+            setEncomiendaForPdf(null); // Reset after generation
+        }, 500); 
+        return () => clearTimeout(timer);
+    }
+  }, [encomiendaForPdf]);
 
   if (encomiendas.length === 0) {
     return <p className="text-center text-gray-500 py-8">No se encontraron encomiendas.</p>;
@@ -130,6 +143,13 @@ const EncomiendaList: React.FC<{
 
   return (
     <>
+      {/* The hidden component for printing */}
+      {encomiendaForPdf && (
+        <div style={{ position: 'absolute', left: '-9999px', top: 0, zIndex: -1 }}>
+            <ComprobanteHTML encomienda={encomiendaForPdf} />
+        </div>
+      )}
+
       <div className="space-y-4">
         {encomiendas.map((encomienda) => {
             const isExpanded = expandedId === encomienda.id;
