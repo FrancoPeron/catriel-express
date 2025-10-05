@@ -13,7 +13,8 @@ const EstadisticasPage: React.FC = () => {
 
     const fetchEncomiendas = useCallback(() => {
         setLoading(true);
-        getEncomiendas()
+        // Fetch all encomiendas for stats
+        getEncomiendas(0)
             .then(data => {
                 setEncomiendas(data);
                 setLoading(false);
@@ -94,12 +95,14 @@ const EstadisticasPage: React.FC = () => {
             .filter(e => filterAbonoExport === '' || e.abonoEn === filterAbonoExport)
             .map(e => ({
                 'N°': e.numeroComprobante,
-                'Fecha': e.fechaCreacion.toDate().toLocaleDateString('es-AR'),
+                'Fecha': e.fechaCreacion.toDate(), // Pass date object for correct formatting
                 'Remitente': e.remitente,
                 'Destinatario': e.destinatario,
                 'Observaciones': e.observaciones,
                 'Estado': e.estado,
                 'Precio': e.precio,
+                'Contrareembolso': e.contrareembolso,
+                'Valor Declarado': e.valorDeclarado,
                 'Abono En': e.abonoEn,
                 'Pago En': e.pagoEn,
                 'Recibió': e.recibioUsuario,

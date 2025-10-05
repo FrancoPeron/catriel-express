@@ -4,7 +4,11 @@ import { Encomienda, EstadoEnvio, Firma } from '../types';
 const encomiendasCollection = db.collection('encomiendas');
 
 export const getEncomiendas = async (limit: number = 50): Promise<Encomienda[]> => {
-  const snapshot = await encomiendasCollection.orderBy('numeroComprobante', 'desc').limit(limit).get();
+  let query = encomiendasCollection.orderBy('numeroComprobante', 'desc');
+  if (limit > 0) {
+      query = query.limit(limit);
+  }
+  const snapshot = await query.get();
   return snapshot.docs.map(doc => ({
     id: doc.id,
     ...doc.data(),
