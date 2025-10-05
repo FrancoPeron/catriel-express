@@ -17,27 +17,8 @@ const EncomiendaList: React.FC<{
   const { user } = useAuth();
   const [isFirmaModalOpen, setIsFirmaModalOpen] = useState(false);
   const [currentEncomienda, setCurrentEncomienda] = useState<Encomienda | null>(null);
-  const [firmaType, setFirmaType] = useState<'entrega' | 'recibo'>('entrega');
   const [aclaracion, setAclaracion] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [statusMenuOpenId, setStatusMenuOpenId] = useState<string | null>(null);
-  const statusMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      // Check if the click is outside the menu referenced by statusMenuRef
-      if (statusMenuRef.current && !statusMenuRef.current.contains(target)) {
-        // Additionally, check if the click was on a status button trigger to avoid immediate closing
-        const isTrigger = (target as HTMLElement).closest('[data-status-trigger]');
-        if (!isTrigger || (isTrigger && isTrigger.getAttribute('data-status-trigger') !== statusMenuOpenId)) {
-            setStatusMenuOpenId(null);
-        }
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [statusMenuOpenId]);
 
   const handleDelete = async (id: string) => {
     if (window.confirm('¿Estás seguro de que quieres eliminar esta encomienda?')) {
@@ -53,31 +34,22 @@ const EncomiendaList: React.FC<{
   };
 
   const handleStatusChange = async (id: string, newStatus: EstadoEnvio) => {
-    if (newStatus === EstadoEnvio.Entregado) {
-        if (!window.confirm('¿Estás seguro de que quieres marcar esta encomienda como "Entregado"? Esta acción no se puede deshacer.')) {
-            setStatusMenuOpenId(null);
-            return;
-        }
-    }
     try {
       await updateEncomiendaStatus(id, newStatus, user?.displayName || user?.email || 'Desconocido');
       onUpdateSuccess();
     } catch (error) {
       console.error("Error updating status: ", error);
       alert('Error al actualizar el estado');
-    } finally {
-        setStatusMenuOpenId(null);
     }
   };
   
-  const openFirmaModal = (encomienda: Encomienda, type: 'entrega' | 'recibo') => {
+  const openFirmaReciboModal = (encomienda: Encomienda) => {
     setCurrentEncomienda(encomienda);
-    setFirmaType(type);
     setAclaracion('');
     setIsFirmaModalOpen(true);
   };
 
-  const handleSaveFirma = async (dataUrl: string) => {
+  const handleSaveFirmaRecibo = async (dataUrl: string) => {
     if (!currentEncomienda || !currentEncomienda.id) return;
     if (!aclaracion.trim()) {
         alert('Por favor, ingrese una aclaración para la firma.');
@@ -91,13 +63,17 @@ const EncomiendaList: React.FC<{
     };
     
     try {
-        await updateEncomiendaFirma(currentEncomienda.id, newFirma, firmaType);
-        alert('Firma guardada con éxito');
+        // Step 1: Save the signature
+        await updateEncomiendaFirma(currentEncomienda.id, newFirma, 'recibo');
+        // Step 2: Update the status to Entregado
+        await updateEncomiendaStatus(currentEncomienda.id, EstadoEnvio.Entregado, user?.displayName || user?.email || 'Desconocido');
+        
+        alert('Entrega confirmada y firma guardada con éxito');
         setIsFirmaModalOpen(false);
         onUpdateSuccess();
     } catch(error) {
-        console.error("Error saving firma: ", error);
-        alert('Error al guardar la firma.');
+        console.error("Error confirming delivery: ", error);
+        alert('Error al confirmar la entrega y guardar la firma.');
     }
   };
   
@@ -122,13 +98,6 @@ const EncomiendaList: React.FC<{
             return `${baseClasses} bg-gray-100 text-gray-800`;
     }
   };
-  
-  const StatusButton = ({ status, onClick, icon }: { status: EstadoEnvio, onClick: () => void, icon: React.ReactNode }) => (
-    <button onClick={onClick} className="w-full flex items-center gap-3 px-4 py-2 text-sm text-left text-gray-700 hover:bg-gray-100 transition-colors rounded-md">
-        {icon}
-        <span>{status}</span>
-    </button>
-  );
 
   const InfoField = ({ label, value }: { label: string, value: React.ReactNode }) => (
     <div>
@@ -153,8 +122,8 @@ const EncomiendaList: React.FC<{
     );
   };
   
-  const ActionButton = ({ onClick, children, className }: { onClick: () => void, children: React.ReactNode, className?: string}) => (
-    <button onClick={onClick} className={`flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-300 transform hover:scale-105 ${className}`}>
+  const ActionButton = ({ onClick, children, className, disabled }: { onClick: () => void, children: React.ReactNode, className?: string, disabled?: boolean}) => (
+    <button onClick={onClick} disabled={disabled} className={`flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-300 transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none ${className}`}>
         {children}
     </button>
   );
@@ -247,32 +216,18 @@ const EncomiendaList: React.FC<{
                             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                                 {/* Operational Actions */}
                                 <div className="flex items-center gap-2 flex-wrap">
-                                    <div className="relative" ref={statusMenuRef}>
-                                        <button 
-                                            onClick={() => setStatusMenuOpenId(statusMenuOpenId === encomienda.id! ? null : encomienda.id!)}
-                                            data-status-trigger={encomienda.id!}
-                                            disabled={encomienda.estado === EstadoEnvio.Entregado}
-                                            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border bg-white hover:bg-gray-50 disabled:bg-gray-100 disabled:cursor-not-allowed transition-colors"
-                                        >
-                                            <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
-                                            {encomienda.estado !== EstadoEnvio.Entregado && <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>}
-                                        </button>
-                                        {statusMenuOpenId === encomienda.id && (
-                                            <div className="absolute left-0 bottom-full mb-2 w-48 bg-white rounded-md shadow-lg p-2 ring-1 ring-black ring-opacity-5 z-20 space-y-1">
-                                                <StatusButton status={EstadoEnvio.EnCamino} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} icon={<svg className="w-5 h-5 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>} />
-                                                <StatusButton status={EstadoEnvio.EnEntrega} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} icon={<svg className="w-5 h-5 text-blue-500" viewBox="0 0 20 20" fill="currentColor"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"></path></svg>} />
-                                                <StatusButton status={EstadoEnvio.Entregado} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.Entregado)} icon={<svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>} />
-                                            </div>
-                                        )}
-                                    </div>
-                                    <ActionButton onClick={() => openFirmaModal(encomienda, 'entrega')} className={encomienda.firmaEntrega ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}>
-                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L16.732 3.732z"></path></svg>
-                                        <span>Firma Entrega</span>
-                                    </ActionButton>
-                                    <ActionButton onClick={() => openFirmaModal(encomienda, 'recibo')} className={encomienda.firmaRecibo ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}>
-                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L16.732 3.732z"></path></svg>
-                                        <span>Firma Recibo</span>
-                                    </ActionButton>
+                                    {encomienda.estado === EstadoEnvio.EnCamino && (
+                                         <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} className="bg-blue-500 text-white">
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z" /></svg>
+                                            <span>Marcar en Entrega</span>
+                                        </ActionButton>
+                                    )}
+                                     {encomienda.estado === EstadoEnvio.EnEntrega && (
+                                        <ActionButton onClick={() => openFirmaReciboModal(encomienda)} className="bg-green-500 text-white">
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
+                                            <span>Confirmar Entrega</span>
+                                        </ActionButton>
+                                    )}
                                     <ActionButton onClick={() => handleGeneratePDF(encomienda)} className="bg-blue-100 text-blue-800">
                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                                         <span>PDF</span>
@@ -281,7 +236,7 @@ const EncomiendaList: React.FC<{
                                 
                                 {/* Management Actions */}
                                 <div className="flex items-center gap-2 flex-wrap">
-                                    <ActionButton onClick={() => onEdit(encomienda)} className="bg-yellow-100 text-yellow-800">
+                                    <ActionButton onClick={() => onEdit(encomienda)} className="bg-yellow-100 text-yellow-800" disabled={encomienda.estado === EstadoEnvio.Entregado}>
                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
                                         <span>Editar</span>
                                     </ActionButton>
@@ -299,7 +254,7 @@ const EncomiendaList: React.FC<{
         })}
       </div>
 
-      <Modal isOpen={isFirmaModalOpen} onClose={() => setIsFirmaModalOpen(false)} title={`Firma de ${firmaType === 'entrega' ? 'Entrega' : 'Recibo'}`}>
+      <Modal isOpen={isFirmaModalOpen} onClose={() => setIsFirmaModalOpen(false)} title="Firma de Recibo">
           <div className="p-4">
               <input 
                 type="text"
@@ -307,8 +262,9 @@ const EncomiendaList: React.FC<{
                 value={aclaracion}
                 onChange={(e) => setAclaracion(e.target.value)}
                 className="w-full p-2 border border-gray-300 rounded-md mb-4 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+                required
               />
-              <SignaturePad onSave={handleSaveFirma} />
+              <SignaturePad onSave={handleSaveFirmaRecibo} />
           </div>
       </Modal>
     </>
