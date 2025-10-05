@@ -25,13 +25,19 @@ const EncomiendaList: React.FC<{
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (statusMenuRef.current && !statusMenuRef.current.contains(event.target as Node)) {
-        setStatusMenuOpenId(null);
+      const target = event.target as Node;
+      // Check if the click is outside the menu referenced by statusMenuRef
+      if (statusMenuRef.current && !statusMenuRef.current.contains(target)) {
+        // Additionally, check if the click was on a status button trigger to avoid immediate closing
+        const isTrigger = (target as HTMLElement).closest('[data-status-trigger]');
+        if (!isTrigger || (isTrigger && isTrigger.getAttribute('data-status-trigger') !== statusMenuOpenId)) {
+            setStatusMenuOpenId(null);
+        }
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [statusMenuOpenId]);
 
   const handleDelete = async (id: string) => {
     if (window.confirm('¿Estás seguro de que quieres eliminar esta encomienda?')) {
@@ -118,7 +124,7 @@ const EncomiendaList: React.FC<{
   };
   
   const StatusButton = ({ status, onClick, icon }: { status: EstadoEnvio, onClick: () => void, icon: React.ReactNode }) => (
-    <button onClick={onClick} className="w-full flex items-center gap-3 px-4 py-2 text-sm text-left text-gray-700 hover:bg-gray-100 transition-colors">
+    <button onClick={onClick} className="w-full flex items-center gap-3 px-4 py-2 text-sm text-left text-gray-700 hover:bg-gray-100 transition-colors rounded-md">
         {icon}
         <span>{status}</span>
     </button>
@@ -131,17 +137,8 @@ const EncomiendaList: React.FC<{
     </div>
   );
   
-  const InfoCard = ({ title, children }: { title: string, children: React.ReactNode }) => (
-    <div className="bg-gray-50 p-4 rounded-lg border">
-        <h4 className="text-md font-semibold text-gray-700 mb-3">{title}</h4>
-        <div className="space-y-3">
-            {children}
-        </div>
-    </div>
-  );
-
   const UserField = ({ label, name }: { label: string, name?: string }) => {
-    if (!name) return <InfoField label={label} value="N/A" />;
+    if (!name) return null;
     
     const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&color=fff&size=64`;
 
@@ -195,69 +192,79 @@ const EncomiendaList: React.FC<{
                 {/* Body - Collapsible */}
                 <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isExpanded ? 'max-h-[1500px]' : 'max-h-0'}`}>
                     <div className="px-5 pb-5 border-t border-gray-200 pt-5 space-y-6">
-                        {/* Row 1: Remitente y Destino */}
+                        {/* Remitente y Destino */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <InfoCard title="Remitente">
-                                <InfoField label="Nombre y Apellido" value={encomienda.remitente} />
-                                <InfoField label="Domicilio" value={encomienda.remitenteDomicilio} />
-                            </InfoCard>
-                            <InfoCard title="Destinatario">
-                                <InfoField label="Nombre y Apellido" value={encomienda.destinatario} />
-                                <InfoField label="Domicilio" value={encomienda.domicilio} />
-                            </InfoCard>
+                            <div>
+                                <h4 className="text-md font-semibold text-gray-700 mb-3">Remitente</h4>
+                                <div className="space-y-3">
+                                    <InfoField label="Nombre y Apellido" value={encomienda.remitente} />
+                                    <InfoField label="Domicilio" value={encomienda.remitenteDomicilio} />
+                                </div>
+                            </div>
+                            <div>
+                                <h4 className="text-md font-semibold text-gray-700 mb-3">Destinatario</h4>
+                                <div className="space-y-3">
+                                    <InfoField label="Nombre y Apellido" value={encomienda.destinatario} />
+                                    <InfoField label="Domicilio" value={encomienda.domicilio} />
+                                </div>
+                            </div>
                         </div>
                         
-                        {/* Row 2: Contenido */}
-                        <InfoCard title="Contenido del Paquete">
+                        {/* Contenido */}
+                        <div className="border-t border-gray-200 pt-5">
+                            <h4 className="text-md font-semibold text-gray-700 mb-3">Contenido del Paquete</h4>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                <InfoField label="Dice Contener" value={encomienda.diceContener} />
                                <InfoField label="Cantidad" value={encomienda.cantidad} />
                                <InfoField label="Valor Declarado" value={`$${encomienda.valorDeclarado.toLocaleString('es-AR')}`} />
+                               <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
                             </div>
-                            {encomienda.observaciones && <InfoField label="Observaciones" value={encomienda.observaciones} />}
-                        </InfoCard>
+                            {encomienda.observaciones && <div className="mt-4"><InfoField label="Observaciones" value={encomienda.observaciones} /></div>}
+                        </div>
                         
-                        {/* Row 3: Pago */}
-                        <InfoCard title="Información de Pago">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        {/* Pago */}
+                        <div className="border-t border-gray-200 pt-5">
+                            <h4 className="text-md font-semibold text-gray-700 mb-3">Información de Pago</h4>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                 <InfoField label="Abono en" value={encomienda.abonoEn} />
                                 <InfoField label="Pago en" value={encomienda.pagoEn} />
-                                <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
                                 <InfoField label="Precio" value={<span className="text-lg font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
                             </div>
-                        </InfoCard>
+                        </div>
                         
-                        {/* Row 4: Usuarios */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                             <UserField label="Recibió" name={encomienda.recibioUsuario} />
-                             <UserField label="Entregó" name={encomienda.entregoUsuario} />
+                        {/* Usuarios */}
+                        <div className="border-t border-gray-200 pt-5">
+                            <h4 className="text-md font-semibold text-gray-700 mb-3">Personal</h4>
+                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                <UserField label="Recibió" name={encomienda.recibioUsuario} />
+                                {encomienda.entregoUsuario && <UserField label="Entregó" name={encomienda.entregoUsuario} />}
+                             </div>
                         </div>
 
-                        {/* Row 5: Actions */}
-                        <div className="border-t pt-5">
-                            <h4 className="text-md font-semibold text-gray-700 mb-3">Acciones</h4>
-                            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
-                                {/* Status Changer */}
-                                <div className="relative" ref={statusMenuRef}>
-                                    <button 
-                                        onClick={() => setStatusMenuOpenId(encomienda.id!)}
-                                        disabled={encomienda.estado === EstadoEnvio.Entregado}
-                                        className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border bg-white hover:bg-gray-50 disabled:bg-gray-100 disabled:cursor-not-allowed transition-colors"
-                                    >
-                                        <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
-                                        <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
-                                    </button>
-                                    {statusMenuOpenId === encomienda.id && (
-                                        <div className="absolute left-0 bottom-full mb-2 w-48 bg-white rounded-md shadow-lg py-1 ring-1 ring-black ring-opacity-5 z-20">
-                                            <StatusButton status={EstadoEnvio.EnCamino} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} icon={<svg className="w-5 h-5 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>} />
-                                            <StatusButton status={EstadoEnvio.EnEntrega} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} icon={<svg className="w-5 h-5 text-blue-500" viewBox="0 0 20 20" fill="currentColor"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"></path></svg>} />
-                                            <StatusButton status={EstadoEnvio.Entregado} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.Entregado)} icon={<svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>} />
-                                        </div>
-                                    )}
-                                </div>
-                                
-                                {/* Action Buttons */}
+                        {/* Actions */}
+                        <div className="border-t border-gray-200 pt-5">
+                            <h4 className="text-md font-semibold text-gray-700 mb-4">Acciones</h4>
+                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                                {/* Operational Actions */}
                                 <div className="flex items-center gap-2 flex-wrap">
+                                    <div className="relative" ref={statusMenuRef}>
+                                        <button 
+                                            onClick={() => setStatusMenuOpenId(statusMenuOpenId === encomienda.id! ? null : encomienda.id!)}
+                                            data-status-trigger={encomienda.id!}
+                                            disabled={encomienda.estado === EstadoEnvio.Entregado}
+                                            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border bg-white hover:bg-gray-50 disabled:bg-gray-100 disabled:cursor-not-allowed transition-colors"
+                                        >
+                                            <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
+                                            {encomienda.estado !== EstadoEnvio.Entregado && <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>}
+                                        </button>
+                                        {statusMenuOpenId === encomienda.id && (
+                                            <div className="absolute left-0 bottom-full mb-2 w-48 bg-white rounded-md shadow-lg p-2 ring-1 ring-black ring-opacity-5 z-20 space-y-1">
+                                                <StatusButton status={EstadoEnvio.EnCamino} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} icon={<svg className="w-5 h-5 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>} />
+                                                <StatusButton status={EstadoEnvio.EnEntrega} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} icon={<svg className="w-5 h-5 text-blue-500" viewBox="0 0 20 20" fill="currentColor"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"></path></svg>} />
+                                                <StatusButton status={EstadoEnvio.Entregado} onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.Entregado)} icon={<svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>} />
+                                            </div>
+                                        )}
+                                    </div>
                                     <ActionButton onClick={() => openFirmaModal(encomienda, 'entrega')} className={encomienda.firmaEntrega ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}>
                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L16.732 3.732z"></path></svg>
                                         <span>Firma Entrega</span>
@@ -270,6 +277,10 @@ const EncomiendaList: React.FC<{
                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                                         <span>PDF</span>
                                     </ActionButton>
+                                </div>
+                                
+                                {/* Management Actions */}
+                                <div className="flex items-center gap-2 flex-wrap">
                                     <ActionButton onClick={() => onEdit(encomienda)} className="bg-yellow-100 text-yellow-800">
                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
                                         <span>Editar</span>
