@@ -7,12 +7,12 @@ import 'firebase/compat/firestore';
 // NOTE: This is a client-side app, so these keys are publicly visible.
 // For production, configure Firebase security rules to protect your data.
 const firebaseConfig = {
-  apiKey: "AIzaSyBwXSRnWed-_Emj42qie1c6r4aR5xbgYEk",
-  authDomain: "norte-d2b48.firebaseapp.com",
-  projectId: "norte-d2b48",
-  storageBucket: "norte-d2b48.firebasestorage.app",
-  messagingSenderId: "103012817810",
-  appId: "1:103012817810:web:903d818e5866b8f77cbf4b"
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_AUTH_DOMAIN",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_STORAGE_BUCKET",
+  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+  appId: "YOUR_APP_ID"
 };
 
 // Initialize Firebase
