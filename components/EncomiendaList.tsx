@@ -12,7 +12,7 @@ import ComprobanteHTML from './ComprobanteHTML';
 const InfoField = ({ label, value }: { label: string, value: ReactNode }) => (
   <div>
       <p className="text-sm text-gray-500 uppercase font-semibold tracking-wide">{label}</p>
-      <p className="text-base font-medium text-gray-800 break-words">{value || 'N/A'}</p>
+      <p className="text-lg font-medium text-gray-800 break-words">{value || 'N/A'}</p>
   </div>
 );
 
@@ -163,12 +163,13 @@ const EncomiendaList: React.FC<{
                     onClick={() => setExpandedId(isExpanded ? null : encomienda.id!)}
                 >
                   <div className="flex-1 mb-3 sm:mb-0">
-                    <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2 flex-wrap">
-                      <span className="text-primary-600">N° {encomienda.numeroComprobante}</span>
+                    <h2 className="text-2xl font-bold text-gray-800 flex items-baseline gap-2 flex-wrap">
+                      <span className="text-gray-800">N° {encomienda.numeroComprobante}</span>
                       <span className="text-gray-300 font-light">/</span>
-                      <span>{encomienda.destinatario}</span>
+                      <span>{encomienda.destinatario},</span>
+                      <span className="text-base text-gray-600 font-normal">{encomienda.domicilio}</span>
                     </h2>
-                    <p className="text-base text-gray-600 mt-1">{encomienda.domicilio}</p>
+                    {encomienda.observaciones && <p className="text-base text-gray-500 italic mt-1">{encomienda.observaciones}</p>}
                     <p className="text-sm text-gray-400 mt-1">
                         {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
                     </p>
@@ -215,12 +216,14 @@ const EncomiendaList: React.FC<{
                         
                         {/* Pago */}
                         <div className="border-t border-gray-200 pt-5">
-                            <h4 className="text-xl font-semibold text-gray-800 mb-3">Detalles de Pago</h4>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                                <InfoField label="Abono en" value={encomienda.abonoEn} />
-                                <InfoField label="Pago en" value={encomienda.pagoEn} />
-                                <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
-                                <InfoField label="Precio" value={<span className="text-2xl font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
+                            <div className="bg-primary-50 p-4 rounded-lg">
+                                <h4 className="text-xl font-semibold text-gray-800 mb-3">Detalles de Pago</h4>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                    <InfoField label="Abono en" value={encomienda.abonoEn} />
+                                    <InfoField label="Pago en" value={encomienda.pagoEn} />
+                                    <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
+                                    <InfoField label="Precio" value={<span className="text-2xl font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
+                                </div>
                             </div>
                         </div>
                         
@@ -245,9 +248,9 @@ const EncomiendaList: React.FC<{
                                     )}
                                     {encomienda.estado === EstadoEnvio.EnEntrega && (
                                         <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} className="bg-yellow-500 text-white" title="Marcar en Camino">
-                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor">
-                                              <path d="M8 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zM15 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z" />
-                                              <path d="M3 4a1 1 0 00-1 1v10a1 1 0 001 1h1.05a2.5 2.5 0 014.9 0H10a1 1 0 001-1V5a1 1 0 00-1-1H3zM14 7a1 1 0 00-1 1v5a1 1 0 001 1h2.05a2.5 2.5 0 014.9 0H21a1 1 0 001-1V8a1 1 0 00-1-1h-2.586a1 1 0 00-.707.293l-1.414 1.414A1 1 0 0116 8.414V7h-2z" />
+                                            <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10h2m11-1V6a1 1 0 00-1-1h-1m-6 0h7.586a1 1 0 01.707.293l1.414 1.414a1 1 0 01.293.707V16m-7-1h7" />
                                             </svg>
                                         </ActionButton>
                                     )}
