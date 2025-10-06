@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, ReactNode } from 'react';
 import { Encomienda, EstadoEnvio, Firma } from '../types';
 import { deleteEncomienda, updateEncomiendaStatus } from '../services/encomiendaService';
 import { useAuth } from '../hooks/useAuth';
@@ -7,6 +7,37 @@ import Modal from './Modal';
 import { generatePdfFromHtml } from '../services/pdfService';
 import { updateEncomiendaFirma } from '../services/encomiendaService';
 import ComprobanteHTML from './ComprobanteHTML';
+
+// FIX: Moved helper components out of EncomiendaList to prevent re-rendering and fix typing issues.
+const InfoField = ({ label, value }: { label: string, value: ReactNode }) => (
+  <div>
+      <p className="text-sm text-gray-500 uppercase font-semibold tracking-wide">{label}</p>
+      <p className="text-base font-medium text-gray-800 break-words">{value || 'N/A'}</p>
+  </div>
+);
+
+const UserField = ({ label, name }: { label: string, name?: string }) => {
+  if (!name) return null;
+  
+  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&color=fff&size=64`;
+
+  return (
+      <div className="flex items-center gap-3">
+          <img src={avatarUrl} alt={name} className="w-10 h-10 rounded-full object-cover" />
+          <div>
+              <p className="text-base text-gray-500">{label}</p>
+              <p className="text-lg font-semibold text-gray-800">{name}</p>
+          </div>
+      </div>
+  );
+};
+
+// FIX: Updated onClick type to allow async functions (which return a Promise).
+const ActionButton = ({ onClick, children, className, disabled, title }: { onClick: () => void | Promise<void>; children: ReactNode; className?: string; disabled?: boolean; title: string }) => (
+  <button onClick={onClick} disabled={disabled} title={title} className={`flex items-center justify-center w-10 h-10 rounded-lg transition-all duration-300 transform hover:scale-110 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none ${className}`}>
+      {children}
+  </button>
+);
 
 const EncomiendaList: React.FC<{
   encomiendas: Encomienda[];
@@ -99,7 +130,7 @@ const EncomiendaList: React.FC<{
   }
   
   const getStatusBadge = (status: EstadoEnvio) => {
-    const baseClasses = 'px-3 py-1.5 text-sm font-semibold rounded-full inline-block';
+    const baseClasses = 'px-3 py-1.5 text-base font-semibold rounded-full inline-block';
     switch (status) {
         case EstadoEnvio.Entregado:
             return `${baseClasses} bg-green-100 text-green-800`;
@@ -111,36 +142,6 @@ const EncomiendaList: React.FC<{
             return `${baseClasses} bg-gray-100 text-gray-800`;
     }
   };
-
-  const InfoField = ({ label, value }: { label: string, value: React.ReactNode }) => (
-    <div>
-        <p className="text-xs text-gray-500 uppercase font-semibold tracking-wide">{label}</p>
-        <p className="font-medium text-gray-800 break-words">{value || 'N/A'}</p>
-    </div>
-  );
-  
-  const UserField = ({ label, name }: { label: string, name?: string }) => {
-    if (!name) return null;
-    
-    const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&color=fff&size=64`;
-
-    return (
-        <div className="flex items-center gap-3">
-            <img src={avatarUrl} alt={name} className="w-10 h-10 rounded-full object-cover" />
-            <div>
-                <p className="text-sm text-gray-500">{label}</p>
-                <p className="font-semibold text-gray-800">{name}</p>
-            </div>
-        </div>
-    );
-  };
-  
-  // FIX: Updated onClick type to allow async functions (which return a Promise). This was causing misleading TS errors.
-  const ActionButton = ({ onClick, children, className, disabled, title }: { onClick: () => void | Promise<void>; children: React.ReactNode; className?: string; disabled?: boolean; title: string }) => (
-    <button onClick={onClick} disabled={disabled} title={title} className={`flex items-center justify-center w-10 h-10 rounded-lg transition-all duration-300 transform hover:scale-110 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none ${className}`}>
-        {children}
-    </button>
-  );
 
   return (
     <>
@@ -162,13 +163,13 @@ const EncomiendaList: React.FC<{
                     onClick={() => setExpandedId(isExpanded ? null : encomienda.id!)}
                 >
                   <div className="flex-1 mb-3 sm:mb-0">
-                    <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2 flex-wrap">
+                    <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2 flex-wrap">
                       <span className="text-primary-600">N° {encomienda.numeroComprobante}</span>
                       <span className="text-gray-300 font-light">/</span>
                       <span>{encomienda.destinatario}</span>
                     </h2>
-                    <p className="text-sm text-gray-600 mt-1">{encomienda.domicilio}</p>
-                    <p className="text-xs text-gray-400 mt-1">
+                    <p className="text-base text-gray-600 mt-1">{encomienda.domicilio}</p>
+                    <p className="text-sm text-gray-400 mt-1">
                         {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
                     </p>
                   </div>
@@ -186,14 +187,14 @@ const EncomiendaList: React.FC<{
                         {/* Remitente y Destino */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
                             <div>
-                                <h4 className="text-lg font-semibold text-gray-800 mb-3">Remitente</h4>
+                                <h4 className="text-xl font-semibold text-gray-800 mb-3">Remitente</h4>
                                 <div className="space-y-4">
                                     <InfoField label="Nombre y Apellido" value={encomienda.remitente} />
                                     <InfoField label="Domicilio" value={encomienda.remitenteDomicilio} />
                                 </div>
                             </div>
                             <div>
-                                <h4 className="text-lg font-semibold text-gray-800 mb-3">Destinatario</h4>
+                                <h4 className="text-xl font-semibold text-gray-800 mb-3">Destinatario</h4>
                                 <div className="space-y-4">
                                     <InfoField label="Nombre y Apellido" value={encomienda.destinatario} />
                                     <InfoField label="Domicilio" value={encomienda.domicilio} />
@@ -203,7 +204,7 @@ const EncomiendaList: React.FC<{
                         
                         {/* Contenido */}
                         <div className="border-t border-gray-200 pt-5">
-                            <h4 className="text-lg font-semibold text-gray-800 mb-3">Contenido</h4>
+                            <h4 className="text-xl font-semibold text-gray-800 mb-3">Contenido</h4>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                                <InfoField label="Dice Contener" value={encomienda.diceContener} />
                                <InfoField label="Cantidad" value={encomienda.cantidad} />
@@ -214,12 +215,12 @@ const EncomiendaList: React.FC<{
                         
                         {/* Pago */}
                         <div className="border-t border-gray-200 pt-5">
-                            <h4 className="text-lg font-semibold text-gray-800 mb-3">Detalles de Pago</h4>
+                            <h4 className="text-xl font-semibold text-gray-800 mb-3">Detalles de Pago</h4>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                 <InfoField label="Abono en" value={encomienda.abonoEn} />
                                 <InfoField label="Pago en" value={encomienda.pagoEn} />
                                 <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
-                                <InfoField label="Precio" value={<span className="text-xl font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
+                                <InfoField label="Precio" value={<span className="text-2xl font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
                             </div>
                         </div>
                         
@@ -234,8 +235,9 @@ const EncomiendaList: React.FC<{
                         {/* Actions */}
                         <div className="border-t border-gray-200 pt-5">
                             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                                <h4 className="text-lg font-semibold text-gray-800">Acciones</h4>
+                                <h4 className="text-xl font-semibold text-gray-800">Acciones</h4>
                                 <div className="flex items-center gap-3 flex-wrap">
+                                    {/* FIX: Added children to all ActionButton components to fix missing prop error. The children are the SVG icons for each button. */}
                                     {encomienda.estado === EstadoEnvio.EnCamino && (
                                         <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} className="bg-blue-500 text-white" title="Marcar en Entrega">
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z" /></svg>
@@ -243,7 +245,10 @@ const EncomiendaList: React.FC<{
                                     )}
                                     {encomienda.estado === EstadoEnvio.EnEntrega && (
                                         <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} className="bg-yellow-500 text-white" title="Marcar en Camino">
-                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M15.707 15.707a1 1 0 01-1.414 0l-5-5a1 1 0 010-1.414l5-5a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 010 1.414zm-6 0a1 1 0 01-1.414 0l-5-5a1 1 0 010-1.414l5-5a1 1 0 011.414 1.414L5.414 10l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd" /></svg>
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor">
+                                              <path d="M8 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zM15 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z" />
+                                              <path d="M3 4a1 1 0 00-1 1v10a1 1 0 001 1h1.05a2.5 2.5 0 014.9 0H10a1 1 0 001-1V5a1 1 0 00-1-1H3zM14 7a1 1 0 00-1 1v5a1 1 0 001 1h2.05a2.5 2.5 0 014.9 0H21a1 1 0 001-1V8a1 1 0 00-1-1h-2.586a1 1 0 00-.707.293l-1.414 1.414A1 1 0 0116 8.414V7h-2z" />
+                                            </svg>
                                         </ActionButton>
                                     )}
                                     {(encomienda.estado === EstadoEnvio.EnCamino || encomienda.estado === EstadoEnvio.EnEntrega) && (
