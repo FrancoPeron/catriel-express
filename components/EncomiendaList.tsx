@@ -210,36 +210,42 @@ const EncomiendaList: React.FC<{
                                 <h4 className="text-xl font-semibold text-gray-800">Acciones</h4>
                                 <div className="flex items-center gap-3 flex-wrap">
                                     {encomienda.estado === EstadoEnvio.EnCamino && (
+                                        // FIX: Corrected SVG attribute 'strokeLinecap' to 'strokeLineCap' and 'strokeLinejoin' to 'strokeLineJoin'.
                                         <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} className="bg-blue-100 text-blue-800" title="Marcar en Entrega">
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                              <path strokeLineCap="round" strokeLineJoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                              <path strokeLineCap="round" strokeLineJoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                                             </svg>
                                         </ActionButton>
                                     )}
                                     {encomienda.estado === EstadoEnvio.EnEntrega && (
+                                        // FIX: Corrected SVG attributes to camelCase, used numeric value for strokeWidth, and self-closed SVG elements.
                                         <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} className="bg-yellow-100 text-yellow-800" title="Marcar en Camino">
-                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                                <rect x="1" y="3" width="15" height="13"></rect>
-                                                <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
-                                                <circle cx="5.5" cy="18.5" r="2.5"></circle>
-                                                <circle cx="18.5" cy="18.5" r="2.5"></circle>
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLineCap="round" strokeLineJoin="round">
+                                                <rect x="1" y="3" width="15" height="13" />
+                                                <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+                                                <circle cx="5.5" cy="18.5" r="2.5" />
+                                                <circle cx="18.5" cy="18.5" r="2.5" />
                                             </svg>
                                         </ActionButton>
                                     )}
                                     {(encomienda.estado === EstadoEnvio.EnCamino || encomienda.estado === EstadoEnvio.EnEntrega) && (
+                                        // FIX: Ensured SVG syntax is correct.
                                         <ActionButton onClick={() => openFirmaReciboModal(encomienda)} className="bg-green-100 text-green-800" title="Confirmar Entrega">
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
                                         </ActionButton>
                                     )}
+                                    {/* FIX: Corrected SVG attributes to camelCase, used numeric value for strokeWidth, and self-closed path element. */}
                                     <ActionButton onClick={() => handleGeneratePDF(encomienda)} className="bg-gray-100 text-gray-800" title="Descargar PDF">
-                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLineCap="round" strokeLineJoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                                     </ActionButton>
+                                    {/* FIX: Corrected SVG attributes to camelCase, used numeric value for strokeWidth, and self-closed path element. */}
                                     <ActionButton onClick={() => onEdit(encomienda)} className="bg-gray-100 text-gray-800" disabled={encomienda.estado === EstadoEnvio.Entregado} title="Editar Encomienda">
-                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLineCap="round" strokeLineJoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                                     </ActionButton>
+                                    {/* FIX: Corrected SVG attributes to camelCase, used numeric value for strokeWidth, and self-closed path element. */}
                                     <ActionButton onClick={() => handleDelete(encomienda.id!)} className="bg-red-100 text-red-800" disabled={encomienda.estado === EstadoEnvio.Entregado && !isAdmin} title="Borrar Encomienda">
-                                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLineCap="round" strokeLineJoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                                     </ActionButton>
                                 </div>
                             </div>
