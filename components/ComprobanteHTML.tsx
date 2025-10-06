@@ -13,137 +13,132 @@ interface Props {
   encomienda: Encomienda;
 }
 
-const ComprobanteHTML: React.FC<Props> = ({ encomienda }) => {
-  const formatDate = (date: any) => {
-    if (date && typeof date.toDate === 'function') {
-      return date.toDate().toLocaleDateString('es-AR', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric'
-      });
+const ComprobanteParte: React.FC<{ encomienda: Encomienda, tipo: 'Original' | 'Duplicado' }> = ({ encomienda, tipo }) => {
+    const formatDate = (date: any) => {
+        if (date && typeof date.toDate === 'function') {
+            return date.toDate().toLocaleDateString('es-AR', {
+                day: '2-digit', month: '2-digit', year: 'numeric'
+            });
+        }
+        return 'N/A';
+    };
+
+    const formatCurrency = (amount: number | undefined | null) => {
+        return `$${(amount || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     }
-    return 'N/A';
-  };
-  
-  const formatCurrency = (amount: number | undefined | null) => {
-      if (typeof amount !== 'number') {
-          return '0,00';
-      }
-      return amount.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
-  
-  const ContactInfo: React.FC<{ icon: React.ReactNode, text: string }> = ({ icon, text }) => (
-      <div className="flex items-center justify-end gap-2 text-sm">
+    
+    const ContactInfo: React.FC<{ icon: React.ReactNode, text: string }> = ({ icon, text }) => (
+      <div className="flex items-center justify-end gap-1 text-[8px]">
           <p className="font-bold text-gray-800 whitespace-nowrap">{text}</p>
-          <div className="w-5 h-5 text-gray-800">{icon}</div>
+          <div className="w-3 h-3 text-gray-800">{icon}</div>
       </div>
-  );
+    );
+    
+    return (
+        <div className="flex flex-col text-[10px] h-full p-4 border border-gray-400">
+             {/* Header */}
+            <header className="relative w-full h-[45px] flex justify-between items-center mb-2">
+                <div className="absolute top-[-1rem] left-[-1rem] w-[50%] h-[75px]" style={{
+                    backgroundImage: `url('${swooshSvgDataUrl}')`,
+                    backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'top left'
+                }}></div>
+                <div className="relative z-10">
+                    <img src={logoCatrielExpresBase64} alt="Catriel Expres Logo" className="w-auto h-[40px]" />
+                </div>
+                 <div className="text-right space-y-1">
+                    <ContactInfo 
+                        icon={<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" /></svg>}
+                        text="Av. Gral. Roca 817, Catriel, Río Negro"
+                    />
+                     <ContactInfo 
+                        icon={<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z" /><path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z" /></svg>}
+                        text="norteexpress@gmail.com"
+                    />
+                     <ContactInfo 
+                        icon={<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M2 3a1 1 0 011-1h2.153a1 1 0 01.986.836l.74 4.435a1 1 0 01-.54 1.06l-1.548.773a11.037 11.037 0 006.105 6.105l.774-1.548a1 1 0 011.059-.54l4.435.74a1 1 0 01.836.986V17a1 1 0 01-1 1h-2C7.82 18 2 12.18 2 5V3z" /></svg>}
+                        text="+5492995076044"
+                    />
+                </div>
+            </header>
+            <div className="border-b border-gray-400 w-full my-1"></div>
+            
+             <h2 className="text-right font-bold text-lg mb-2">{tipo}</h2>
 
+            <main className="flex-grow space-y-1">
+                 <table className="w-full border-collapse border border-gray-500">
+                    <tbody>
+                        <tr>
+                            <td className="w-1/2 border border-gray-500 p-1"><b className="font-bold">N° Comprobante:</b> {encomienda.numeroComprobante}</td>
+                            <td className="w-1/2 border border-gray-500 p-1"><b className="font-bold">Fecha:</b> {formatDate(encomienda.fechaCreacion)}</td>
+                        </tr>
+                    </tbody>
+                </table>
+                 <table className="w-full border-collapse border border-gray-500">
+                    <tbody>
+                        <tr>
+                            <td className="w-1/2 border border-gray-500 p-1"><b className="font-bold">Remitente:</b> {encomienda.remitente}</td>
+                            <td className="w-1/2 border border-gray-500 p-1"><b className="font-bold">Destinatario:</b> {encomienda.destinatario}</td>
+                        </tr>
+                        <tr>
+                            <td className="border border-gray-500 p-1"><b className="font-bold">R. Domicilio:</b> {encomienda.remitenteDomicilio}</td>
+                            <td className="border border-gray-500 p-1"><b className="font-bold">D. Domicilio:</b> {encomienda.domicilio}</td>
+                        </tr>
+                        <tr>
+                            <td className="border border-gray-500 p-1"><b className="font-bold">Dice Contener:</b> {encomienda.diceContener}</td>
+                            <td className="border border-gray-500 p-1"><b className="font-bold">Cantidad:</b> {encomienda.cantidad}</td>
+                        </tr>
+                         <tr>
+                            <td className="border border-gray-500 p-1"><b className="font-bold">Valor Declarado:</b> {formatCurrency(encomienda.valorDeclarado)}</td>
+                            <td className="border border-gray-500 p-1"><b className="font-bold">Contrareembolso:</b> {formatCurrency(encomienda.contrareembolso)}</td>
+                        </tr>
+                    </tbody>
+                </table>
+                 <table className="w-full border-collapse border border-gray-500">
+                    <tbody>
+                        <tr>
+                            <td className="w-1/3 border border-gray-500 p-1"><b className="font-bold">Pago en:</b> {encomienda.pagoEn}</td>
+                            <td className="w-1/3 border border-gray-500 p-1"><b className="font-bold">Abono En:</b> {encomienda.abonoEn}</td>
+                            <td className="w-1/3 border border-gray-500 p-1"><b className="font-bold">Precio:</b> {formatCurrency(encomienda.precio)}</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div className="bg-gray-100 p-1 mt-2 text-gray-800 text-[8px] leading-tight rounded-md border border-gray-200">
+                    Declaro que el contenido no infringe la Ley 20216/74 General de Transporte. El valor declarado consignado es el único que se tendrá en cuenta en caso de siniestro. Aceptando que los efectos remitidos tienen el valor mencionado. La empresa no se responsabiliza por embalajes deficientes. No se aceptan reclamos luego de 60 días.
+                </div>
+            </main>
+            <footer className="mt-auto pt-4">
+                <div className="flex justify-around items-end">
+                    <div className="text-center w-2/5 text-xs">
+                        {tipo === 'Original' && encomienda.firmaEntrega ? (
+                            <img src={encomienda.firmaEntrega.dataUrl} alt="Firma Entrega" className="mx-auto h-8 w-auto mb-1 object-contain" />
+                        ) : <div className="h-8 mb-1"></div>}
+                        <div className="border-t border-black pt-1">Firma</div>
+                        <p className="mt-2 text-[10px]">Aclaracion: ..............................</p>
+                    </div>
+                     <div className="text-center w-2/5 text-xs">
+                        {tipo === 'Duplicado' && encomienda.firmaRecibo ? (
+                            <img src={encomienda.firmaRecibo.dataUrl} alt="Firma Recibo" className="mx-auto h-8 w-auto mb-1 object-contain" />
+                        ) : <div className="h-8 mb-1"></div>}
+                        <div className="border-t border-black pt-1">Firma</div>
+                        <p className="mt-2 text-[10px]">Aclaracion: ..............................</p>
+                    </div>
+                </div>
+            </footer>
+        </div>
+    );
+}
+
+
+const ComprobanteHTML: React.FC<Props> = ({ encomienda }) => {
   return (
-    <div id="comprobante-a-imprimir" style={{ width: '210mm', height: '297mm', fontFamily: 'Arial, sans-serif', backgroundColor: 'white', color: '#000', boxSizing: 'border-box' }} className="p-10 flex flex-col text-base">
-        {/* Header */}
-        <header className="relative w-full h-[90px] flex justify-between items-center mb-4">
-            <div className="absolute top-[-2.5rem] left-[-2.5rem] w-[50%] h-[150px]" style={{
-                backgroundImage: `url('${swooshSvgDataUrl}')`,
-                backgroundSize: 'contain',
-                backgroundRepeat: 'no-repeat',
-                backgroundPosition: 'top left'
-            }}></div>
-            <div className="relative z-10">
-                <img src={logoCatrielExpresBase64} alt="Catriel Expres Logo" className="w-auto h-[75px]" />
-            </div>
-            <div className="text-right space-y-2">
-                <ContactInfo 
-                    icon={<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" /></svg>}
-                    text="Av. Gral. Roca 817, Catriel, Río Negro"
-                />
-                 <ContactInfo 
-                    icon={<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z" /><path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z" /></svg>}
-                    text="norteexpress@gmail.com"
-                />
-                 <ContactInfo 
-                    icon={<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M2 3a1 1 0 011-1h2.153a1 1 0 01.986.836l.74 4.435a1 1 0 01-.54 1.06l-1.548.773a11.037 11.037 0 006.105 6.105l.774-1.548a1 1 0 011.059-.54l4.435.74a1 1 0 01.836.986V17a1 1 0 01-1 1h-2C7.82 18 2 12.18 2 5V3z" /></svg>}
-                    text="+5492995076044"
-                />
-            </div>
-        </header>
-        
-        <div className="border-b border-gray-400 w-full my-4"></div>
-
-        {/* Main Content */}
-        <main className="flex-grow space-y-4 text-lg">
-            {/* ID and Date */}
-            <table className="w-full border-collapse border border-gray-500">
-                <tbody>
-                    <tr>
-                        <td className="w-1/2 border border-gray-500 p-2"><b className="font-bold">Numero de Comprobante:</b> {encomienda.numeroComprobante}</td>
-                        <td className="w-1/2 border border-gray-500 p-2"><b className="font-bold">Fecha:</b> {formatDate(encomienda.fechaCreacion)}</td>
-                    </tr>
-                </tbody>
-            </table>
-
-            {/* Details Table */}
-            <table className="w-full border-collapse border border-gray-500">
-                 <tbody>
-                    <tr>
-                        <td className="w-1/2 border border-gray-500 p-2"><b className="font-bold">Remitente:</b> {encomienda.remitente}</td>
-                        <td className="w-1/2 border border-gray-500 p-2"><b className="font-bold">Destino:</b> {encomienda.destinatario}</td>
-                    </tr>
-                     <tr>
-                        <td className="border border-gray-500 p-2"><b className="font-bold">R.Domicilio:</b> {encomienda.remitenteDomicilio}</td>
-                        <td className="border border-gray-500 p-2"><b className="font-bold">D.Domicilio:</b> {encomienda.domicilio}</td>
-                    </tr>
-                     <tr>
-                        <td className="border border-gray-500 p-2"><b className="font-bold">Dice Contener:</b> {encomienda.diceContener}</td>
-                        <td className="border border-gray-500 p-2"><b className="font-bold">Cantidad:</b> {encomienda.cantidad}</td>
-                    </tr>
-                     <tr>
-                        <td className="border border-gray-500 p-2"><b className="font-bold">Valor Declarado: $</b> {formatCurrency(encomienda.valorDeclarado)}</td>
-                        <td className="border border-gray-500 p-2"><b className="font-bold">Contrareembolso: $</b> {formatCurrency(encomienda.contrareembolso)}</td>
-                    </tr>
-                </tbody>
-            </table>
-
-            {/* Payment Table */}
-             <table className="w-full border-collapse border border-gray-500">
-                <tbody>
-                    <tr>
-                        <td className="w-1/3 border border-gray-500 p-2"><b className="font-bold">Pago en:</b> {encomienda.pagoEn}</td>
-                        <td className="w-1/3 border border-gray-500 p-2"><b className="font-bold">Abono En:</b> {encomienda.abonoEn}</td>
-                        <td className="w-1/3 border border-gray-500 p-2"><b className="font-bold">Precio: $</b> {formatCurrency(encomienda.precio)}</td>
-                    </tr>
-                </tbody>
-            </table>
-
-            {/* Disclaimer */}
-            <div className="bg-gray-100 p-4 mt-6 text-gray-800 text-sm leading-normal rounded-md border border-gray-200">
-                Declaro que el contenido no infringe la Ley 20216/74 General de Transporte. El valor declarado consignado es el único que se tendrá en cuenta en caso de siniestro. Aceptando que los efectos remitidos tienen el valor mencionado. La empresa no se responsabiliza por embalajes deficientes. No se aceptan reclamos luego de 60 días.
-            </div>
-        </main>
-        
-        {/* Footer */}
-        <footer className="mt-auto pt-24">
-            <div className="flex justify-around items-end">
-                <div className="text-center w-2/5 text-lg">
-                    {encomienda.firmaEntrega ? (
-                        <img src={encomienda.firmaEntrega.dataUrl} alt="Firma Entrega" className="mx-auto h-16 w-auto mb-2 object-contain" />
-                    ) : <div className="h-16 mb-2"></div>}
-                    <div className="border-t border-black pt-2">
-                        <p>Firma</p>
-                    </div>
-                    <p className="mt-10">Aclaracion: {encomienda.firmaEntrega ? encomienda.firmaEntrega.aclaracion : '......................................................'}</p>
-                </div>
-                <div className="text-center w-2/5 text-lg">
-                    {encomienda.firmaRecibo ? (
-                        <img src={encomienda.firmaRecibo.dataUrl} alt="Firma Recibo" className="mx-auto h-16 w-auto mb-2 object-contain" />
-                    ) : <div className="h-16 mb-2"></div>}
-                    <div className="border-t border-black pt-2">
-                        <p>Firma</p>
-                    </div>
-                     <p className="mt-10">Aclaracion: {encomienda.firmaRecibo ? encomienda.firmaRecibo.aclaracion : '......................................................'}</p>
-                </div>
-            </div>
-        </footer>
+    <div id="comprobante-a-imprimir" style={{ width: '210mm', height: '297mm', fontFamily: 'Arial, sans-serif', backgroundColor: 'white', color: '#000', boxSizing: 'border-box' }} className="flex flex-col p-4">
+        <div className="flex-1">
+            <ComprobanteParte encomienda={encomienda} tipo="Original" />
+        </div>
+        <div className="w-full border-t-2 border-dashed border-gray-500 my-4"></div>
+        <div className="flex-1">
+            <ComprobanteParte encomienda={encomienda} tipo="Duplicado" />
+        </div>
     </div>
   );
 };
