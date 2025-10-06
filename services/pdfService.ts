@@ -15,7 +15,12 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
         const { PDFDocument, rgb } = pdfLib;
 
         const templateUrl = '/Comprobante.pdf';
-        const existingPdfBytes = await fetch(templateUrl).then(res => res.arrayBuffer());
+        const response = await fetch(templateUrl);
+        if (!response.ok) {
+            throw new Error(`Error al cargar la plantilla PDF: ${response.status} ${response.statusText}. Verifique que el archivo exista en la ruta correcta: ${templateUrl}`);
+        }
+        const existingPdfBytes = await response.arrayBuffer();
+
 
         const pdfDoc = await PDFDocument.load(existingPdfBytes);
         const page = pdfDoc.getPages()[0];
@@ -88,7 +93,7 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
         URL.revokeObjectURL(link.href);
 
     } catch (error) {
-        console.error("Error generating PDF from template:", error);
-        alert("No se pudo generar el comprobante. Asegúrese de que el archivo 'Comprobante.pdf' exista en una carpeta 'public' en la raíz del proyecto.");
+        console.error("Error al generar el PDF desde la plantilla:", error);
+        alert("No se pudo generar el comprobante. Revise la consola del navegador (F12) para más detalles sobre el error.");
     }
 };

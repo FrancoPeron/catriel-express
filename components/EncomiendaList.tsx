@@ -138,13 +138,15 @@ const EncomiendaList: React.FC<{
                     onClick={() => setExpandedId(isExpanded ? null : encomienda.id!)}
                 >
                   <div className="flex-1 mb-3 sm:mb-0">
-                    <h2 className="flex items-baseline gap-3 flex-wrap">
-                      <span className="text-xl font-semibold text-gray-500">N° {encomienda.numeroComprobante}</span>
-                      <span className="text-xl font-bold text-gray-800">{encomienda.destinatario}</span>
-                      <span className="text-base font-medium text-gray-600">{encomienda.domicilio}</span>
+                    <h2 className="text-xl font-bold text-gray-800">
+                        <span className="font-semibold text-gray-500">N° {encomienda.numeroComprobante}</span>
+                        <span className="font-normal text-gray-400 mx-2">/</span>
+                        {encomienda.destinatario}
+                        <span className="font-normal text-gray-400 mx-2">-</span>
+                        <span className="text-base font-medium text-gray-600 align-baseline">{encomienda.domicilio}</span>
                     </h2>
-                     <p className="text-base text-gray-600 mt-1">{encomienda.observaciones || 'Sin observaciones'}</p>
-                    <p className="text-sm text-gray-400 mt-1">
+                     <p className="text-base text-gray-700 font-semibold mt-1">{encomienda.observaciones || 'Sin observaciones'}</p>
+                    <p className="text-sm text-gray-600 font-medium mt-1">
                         {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
                     </p>
                   </div>
