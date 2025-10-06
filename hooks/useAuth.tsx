@@ -5,7 +5,7 @@ import firebase from 'firebase/compat/app';
 import { auth, googleProvider } from '../firebase';
 
 // Define admin emails here
-const ADMIN_EMAILS = ['admin@example.com', 'otro-admin@example.com'];
+const ADMIN_EMAILS = ['francomatiasperon@gmail.com', 'otro-admin@example.com'];
 
 interface AuthContextType {
   user: firebase.User | null;
