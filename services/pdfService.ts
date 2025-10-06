@@ -1,7 +1,7 @@
 import { Encomienda } from '../types';
 
-// pdf-lib is loaded from a CDN script in index.html
-declare const pdfLib: any;
+// pdf-lib is loaded from a CDN script in index.html. The global variable is PDFLib.
+declare const PDFLib: any;
 
 const formatCurrency = (amount: number | undefined | null) => {
     if (typeof amount !== 'number') {
@@ -12,7 +12,7 @@ const formatCurrency = (amount: number | undefined | null) => {
 
 export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<void> => {
     try {
-        const { PDFDocument, rgb } = pdfLib;
+        const { PDFDocument, rgb } = PDFLib;
 
         const templateUrl = '/Comprobante.pdf';
         const response = await fetch(templateUrl);
