@@ -1,43 +1,94 @@
 import { Encomienda } from '../types';
 
-// html2canvas and jspdf are loaded from CDN
-declare const html2canvas: any;
-declare const jspdf: any;
+// pdf-lib is loaded from a CDN script in index.html
+declare const pdfLib: any;
 
-export const generatePdfFromHtml = async (elementId: string, fileName: string): Promise<void> => {
-    const input = document.getElementById(elementId);
-    if (!input) {
-        console.error(`Element with id "${elementId}" not found.`);
-        alert('No se pudo generar el PDF. El elemento de la plantilla no fue encontrado.');
-        return;
+const formatCurrency = (amount: number | undefined | null) => {
+    if (typeof amount !== 'number') {
+        return '0,00';
     }
+    return amount.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
+export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<void> => {
     try {
-        const canvas = await html2canvas(input, {
-            scale: 2, // Higher scale for better quality
-            useCORS: true,
-            logging: false,
-            width: input.scrollWidth,
-            height: input.scrollHeight,
-        });
-        
-        const imgData = canvas.toDataURL('image/png');
-        
-        // A4 dimensions in mm: 210 x 297
-        const pdf = new jspdf.jsPDF({
-            orientation: 'portrait',
-            unit: 'mm',
-            format: 'a4'
-        });
+        const { PDFDocument, rgb } = pdfLib;
 
-        const pdfWidth = pdf.internal.pageSize.getWidth();
-        const pdfHeight = pdf.internal.pageSize.getHeight();
+        const templateUrl = '/Comprobante.pdf';
+        const existingPdfBytes = await fetch(templateUrl).then(res => res.arrayBuffer());
 
-        pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-        pdf.save(fileName);
+        const pdfDoc = await PDFDocument.load(existingPdfBytes);
+        const page = pdfDoc.getPages()[0];
+        
+        const posData = {
+          numeroComprobante: { x: 92, y: 647 },
+          fechaCreacion: { x: 381, y: 646.5 },
+          pagoEn: { x: 123, y: 334 },
+          abonoEn: { x: 312, y: 334 },
+          precio: { x: 481, y: 334 },
+          remitente: { x: 137, y: 573 },
+          destinatario: { x: 393, y: 573 },
+          remitenteDomicilio: { x: 142, y: 532 },
+          domicilio: { x: 408, y: 532 },
+          diceContener: { x: 160, y: 450 },
+          cantidad: { x: 400, y: 450 },
+          valorDeclarado: { x: 179, y: 409 },
+          contrareembolso: { x: 459, y: 409 },
+        };
+
+        for (const [key, pos] of Object.entries(posData)) {
+            const value = (encomienda as any)[key];
+            if (value !== undefined && value !== null) {
+                let text = '';
+                
+                if (key === 'fechaCreacion' && value?.toDate) {
+                    text = value.toDate().toLocaleDateString('es-AR');
+                } else if (['precio', 'valorDeclarado', 'contrareembolso'].includes(key)) {
+                    text = `$${formatCurrency(value)}`;
+                } else {
+                    text = String(value);
+                }
+
+                page.drawText(text, {
+                  x: pos.x,
+                  y: pos.y,
+                  size: 11,
+                  color: rgb(0, 0, 0),
+                });
+            }
+        }
+        
+        // Handle signatures
+        // Left side: Sender's signature (firmaEntrega)
+        if (encomienda.firmaEntrega) {
+            const { dataUrl, aclaracion } = encomienda.firmaEntrega;
+            const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));
+            const pngImage = await pdfDoc.embedPng(pngImageBytes);
+            page.drawImage(pngImage, { x: 65, y: 150, width: 100, height: 50, });
+            page.drawText(aclaracion, { x: 200, y: 150, size: 11, color: rgb(0, 0, 0) });
+        }
+
+        // Right side: Receiver's signature (firmaRecibo)
+        if (encomienda.firmaRecibo) {
+            const { dataUrl, aclaracion } = encomienda.firmaRecibo;
+            const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));
+            const pngImage = await pdfDoc.embedPng(pngImageBytes);
+            page.drawImage(pngImage, { x: 340, y: 150, width: 100, height: 50 });
+            page.drawText(aclaracion, { x: 475, y: 150, size: 11, color: rgb(0, 0, 0) });
+        }
+
+        const pdfBytes = await pdfDoc.save();
+        const blob = new Blob([pdfBytes], { type: "application/pdf" });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `Comprobante_${encomienda.numeroComprobante}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(link.href);
 
     } catch (error) {
-        console.error("Error generating PDF from HTML:", error);
-        alert("No se pudo generar el PDF. Revise la consola para más detalles.");
+        console.error("Error generating PDF from template:", error);
+        alert("No se pudo generar el comprobante. Asegúrese de que el archivo 'Comprobante.pdf' exista en una carpeta 'public' en la raíz del proyecto.");
     }
 };
