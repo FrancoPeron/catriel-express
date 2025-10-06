@@ -10,7 +10,7 @@ import { updateEncomiendaFirma } from '../services/encomiendaService';
 const InfoField = ({ label, value }: { label: string, value: ReactNode }) => (
   <div>
       <p className="text-sm text-gray-500 uppercase font-semibold tracking-wide">{label}</p>
-      <p className="text-2xl font-medium text-gray-800 break-words">{value || 'N/A'}</p>
+      <p className="text-lg font-semibold text-gray-800 break-words">{value || 'N/A'}</p>
   </div>
 );
 
@@ -138,13 +138,12 @@ const EncomiendaList: React.FC<{
                     onClick={() => setExpandedId(isExpanded ? null : encomienda.id!)}
                 >
                   <div className="flex-1 mb-3 sm:mb-0">
-                    <h2 className="text-xl font-bold text-gray-800 flex items-baseline gap-2 flex-wrap">
-                      <span className="text-gray-500 font-medium">N° {encomienda.numeroComprobante}</span>
-                      <span className="text-gray-300 font-light">/</span>
-                      <span className="text-2xl">{encomienda.destinatario}</span>
-                      <span className="text-base text-gray-600 font-normal">{encomienda.domicilio}</span>
+                    <h2 className="flex items-baseline gap-3 flex-wrap">
+                      <span className="text-xl font-semibold text-gray-500">N° {encomienda.numeroComprobante}</span>
+                      <span className="text-xl font-bold text-gray-800">{encomienda.destinatario}</span>
+                      <span className="text-base font-medium text-gray-600">{encomienda.domicilio}</span>
                     </h2>
-                     <p className="text-base text-gray-500 italic mt-1">{encomienda.observaciones || 'Sin observaciones'}</p>
+                     <p className="text-base text-gray-600 mt-1">{encomienda.observaciones || 'Sin observaciones'}</p>
                     <p className="text-sm text-gray-400 mt-1">
                         {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
                     </p>
@@ -192,7 +191,7 @@ const EncomiendaList: React.FC<{
                                     <InfoField label="Abono en" value={encomienda.abonoEn} />
                                     <InfoField label="Pago en" value={encomienda.pagoEn} />
                                     <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
-                                    <InfoField label="Precio" value={<span className="text-3xl font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
+                                    <InfoField label="Precio" value={<span className="font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
                                 </div>
                             </div>
                         </div>
@@ -218,9 +217,11 @@ const EncomiendaList: React.FC<{
                                     )}
                                     {encomienda.estado === EstadoEnvio.EnEntrega && (
                                         <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} className="bg-yellow-100 text-yellow-800" title="Marcar en Camino">
-                                            <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                                                <path d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10h2m11-1V6a1 1 0 00-1-1h-1m-6 0h7.586a1 1 0 01.707.293l1.414 1.414a1 1 0 01.293.707V16m-7-1h7" />
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                <rect x="1" y="3" width="15" height="13"></rect>
+                                                <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
+                                                <circle cx="5.5" cy="18.5" r="2.5"></circle>
+                                                <circle cx="18.5" cy="18.5" r="2.5"></circle>
                                             </svg>
                                         </ActionButton>
                                     )}
