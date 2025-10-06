@@ -151,7 +151,7 @@ const EstadisticasPage: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
                     <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"/>
                     <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"/>
-                    <select value={filterAbonoExport} onChange={e => setFilterAbonoExport(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors">
+                    <select value={filterAbonoExport} onChange={e => setFilterAbonoExport(e.target.value)} className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors">
                         <option value="">Todos los Abonos</option>
                         {Object.values(AbonoEn).map(abono => <option key={abono} value={abono}>{abono}</option>)}
                     </select>

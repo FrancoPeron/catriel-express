@@ -68,7 +68,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
           </div>
           <div className="flex items-center">
             <div className="relative" ref={dropdownRef}>
-              <button onClick={() => setIsDropdownOpen(!isDropdownOpen)} className="flex items-center gap-3 text-left p-1 rounded-full hover:bg-gray-100 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500">
+              <button onClick={() => setIsDropdownOpen(!isDropdownOpen)} className="flex items-center gap-3 text-left p-2 rounded-full hover:bg-gray-100 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500">
                  <img className="h-9 w-9 rounded-full object-cover" src={user?.photoURL || `https://ui-avatars.com/api/?name=${user?.displayName || user?.email}&background=f59e0b&color=fff`} alt="User avatar" />
                  <div className="hidden sm:block">
                     <p className="text-sm font-bold text-gray-800">{user?.displayName || user?.email}</p>

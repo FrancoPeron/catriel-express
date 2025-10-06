@@ -101,7 +101,7 @@ const DashboardPage: React.FC = () => {
           <select 
             value={filterEstado}
             onChange={e => setFilterEstado(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
           >
             <option value="">Todos los Estados</option>
             {Object.values(EstadoEnvio).map(estado => <option key={estado} value={estado}>{estado}</option>)}
@@ -109,7 +109,7 @@ const DashboardPage: React.FC = () => {
           <select 
             value={filterAbono}
             onChange={e => setFilterAbono(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
           >
             <option value="">Todos los Abonos</option>
             {Object.values(AbonoEn).map(pago => <option key={pago} value={pago}>{pago}</option>)}
