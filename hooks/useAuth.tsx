@@ -1,11 +1,11 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-// FIX: Import firebase to get the User type.
 import firebase from 'firebase/compat/app';
-import { auth, googleProvider } from '../firebase';
+import { auth, googleProvider, db } from '../firebase';
+import { handleUserProfileCreation, getUserProfile } from '../services/userService';
 
-// Define admin emails here
-const ADMIN_EMAILS = ['admin@example.com', 'otro-admin@example.com'];
+// Define admin emails for initial role assignment on first login
+const ADMIN_EMAILS = ['admin@example.com', 'otro-admin@example.com', 'francomatiasperon@gmail.com'];
 
 interface AuthContextType {
   user: firebase.User | null;
@@ -23,11 +23,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged(firebaseUser => {
-      setUser(firebaseUser);
-      if (firebaseUser?.email) {
-        setIsAdmin(ADMIN_EMAILS.includes(firebaseUser.email));
+    const unsubscribe = auth.onAuthStateChanged(async (firebaseUser) => {
+      if (firebaseUser) {
+        // Handle user profile in Firestore and check for roles/blocks
+        await handleUserProfileCreation(firebaseUser, ADMIN_EMAILS);
+        const userProfile = await getUserProfile(firebaseUser.uid);
+
+        if (userProfile && (userProfile.isBlocked || userProfile.isDeleted)) {
+            alert('Tu cuenta ha sido bloqueada o eliminada. Contacta a un administrador.');
+            await auth.signOut();
+            setUser(null);
+            setIsAdmin(false);
+        } else {
+            setUser(firebaseUser);
+            setIsAdmin(userProfile?.role === 'Admin');
+        }
       } else {
+        setUser(null);
         setIsAdmin(false);
       }
       setLoading(false);

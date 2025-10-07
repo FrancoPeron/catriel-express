@@ -57,3 +57,13 @@ export interface Encomienda {
   firmaEntrega?: Firma;
   firmaRecibo?: Firma;
 }
+
+export interface UserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  role: 'Admin' | 'Empleado';
+  isBlocked?: boolean;
+  isDeleted?: boolean;
+}
