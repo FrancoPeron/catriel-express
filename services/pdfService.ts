@@ -26,13 +26,13 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
         const page = pdfDoc.getPages()[0];
         
         const posData = {
-          // Moved 10px right and 10px up
-          numeroComprobante: { x: 202, y: 657 },
-          fechaCreacion: { x: 391, y: 656.5 },
-          // Moved 5px up
-          pagoEn: { x: 123, y: 360 },
-          abonoEn: { x: 312, y: 360 },
-          precio: { x: 481, y: 360 },
+          // Moved up and right again
+          numeroComprobante: { x: 212, y: 667 },
+          fechaCreacion: { x: 401, y: 666.5 },
+          // Moved up again
+          pagoEn: { x: 123, y: 370 },
+          abonoEn: { x: 312, y: 370 },
+          precio: { x: 481, y: 370 },
           // Unchanged fields
           remitente: { x: 137, y: 573 },
           destinatario: { x: 393, y: 573 },
