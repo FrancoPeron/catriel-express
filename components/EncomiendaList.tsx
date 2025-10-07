@@ -123,7 +123,7 @@ const EncomiendaList: React.FC<{
                     className="flex flex-col sm:flex-row justify-between items-start sm:items-center cursor-pointer p-5"
                     onClick={() => setExpandedId(isExpanded ? null : encomienda.id!)}
                 >
-                  <div className="flex-1 mb-3 sm:mb-0">
+                  <div className="w-full sm:w-auto flex-1 mb-3 sm:mb-0">
                     <h2 className="text-xl font-bold text-gray-800">
                         <span className="font-semibold text-gray-500">N° {encomienda.numeroComprobante}</span>
                         <span className="font-normal text-gray-400 mx-2">/</span>
@@ -136,7 +136,7 @@ const EncomiendaList: React.FC<{
                         {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
                     </p>
                   </div>
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-4 self-end sm:self-auto">
                      <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
                     <svg xmlns="http://www.w3.org/2000/svg" className={`h-6 w-6 text-gray-500 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />

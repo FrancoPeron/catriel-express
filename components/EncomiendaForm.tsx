@@ -7,7 +7,7 @@ import { useAuth } from '../hooks/useAuth';
 import SignaturePad from './SignaturePad';
 
 const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <h3 className="text-xl font-semibold text-gray-800 mb-4 border-b border-gray-200 pb-2">{children}</h3>
+    <h3 className="text-xl font-semibold text-gray-800 mb-4">{children}</h3>
 );
 
 const FormField: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
