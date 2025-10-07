@@ -27,23 +27,21 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
         
         const posData = {
           // Final adjustments
-          numeroComprobante: { x: 222, y: 662 }, // 6px right, 3px up
-          fechaCreacion: { x: 383, y: 659.5 }, // 8px left, 3px up
+          numeroComprobante: { x: 222, y: 660 }, // down 2px
+          fechaCreacion: { x: 383, y: 658.5 }, // down 1px
           
-          // Row moved down 8px from a previous state
-          pagoEn: { x: 123, y: 362 },
-          abonoEn: { x: 312, y: 362 },
-          precio: { x: 481, y: 362 },
+          pagoEn: { x: 123, y: 361 }, // down 1px
+          abonoEn: { x: 312, y: 361 }, // down 1px
+          precio: { x: 481, y: 361 }, // down 1px
 
-          // Unchanged fields
-          remitente: { x: 137, y: 573 },
-          destinatario: { x: 393, y: 573 },
-          remitenteDomicilio: { x: 142, y: 532 },
-          domicilio: { x: 408, y: 532 },
-          diceContener: { x: 160, y: 491 },
-          cantidad: { x: 400, y: 491 },
-          valorDeclarado: { x: 179, y: 450 },
-          contrareembolso: { x: 459, y: 450 },
+          remitente: { x: 137, y: 572 }, // down 1px
+          destinatario: { x: 393, y: 572 }, // down 1px
+          remitenteDomicilio: { x: 142, y: 531 }, // down 1px
+          domicilio: { x: 408, y: 531 }, // down 1px
+          diceContener: { x: 160, y: 490 }, // down 1px
+          cantidad: { x: 400, y: 490 }, // down 1px
+          valorDeclarado: { x: 179, y: 449 }, // down 1px
+          contrareembolso: { x: 459, y: 449 }, // down 1px
         };
 
         for (const [key, pos] of Object.entries(posData)) {
@@ -69,7 +67,7 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
         }
         
         // Handle signatures
-        const ySignatureOffset = -20;
+        const ySignatureOffset = -21; // Lowered by 1px
         // Left side: Sender's signature (firmaEntrega) - Made larger and moved right
         if (encomienda.firmaEntrega) {
             const { dataUrl, aclaracion } = encomienda.firmaEntrega;
