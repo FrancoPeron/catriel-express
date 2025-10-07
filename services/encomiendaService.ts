@@ -1,5 +1,6 @@
 import { db } from '../firebase';
 import { Encomienda, EstadoEnvio, Firma } from '../types';
+import firebase from 'firebase/compat/app';
 
 const encomiendasCollection = db.collection('encomiendas');
 
@@ -13,6 +14,38 @@ export const getEncomiendas = async (limit: number = 50): Promise<Encomienda[]> 
     id: doc.id,
     ...doc.data(),
   } as Encomienda));
+};
+
+export const getEncomiendasForUser = async (userName: string): Promise<Encomienda[]> => {
+  const oneYearAgo = new Date();
+  oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
+  const oneYearAgoTimestamp = firebase.firestore.Timestamp.fromDate(oneYearAgo);
+
+  const recibioQuery = encomiendasCollection
+    .where('recibioUsuario', '==', userName)
+    .where('fechaCreacion', '>=', oneYearAgoTimestamp)
+    .get();
+    
+  const entregoQuery = encomiendasCollection
+    .where('entregoUsuario', '==', userName)
+    .where('fechaCreacion', '>=', oneYearAgoTimestamp)
+    .get();
+
+  const [recibioSnapshot, entregoSnapshot] = await Promise.all([recibioQuery, entregoQuery]);
+
+  const encomiendasMap = new Map<string, Encomienda>();
+  
+  recibioSnapshot.docs.forEach(doc => {
+    encomiendasMap.set(doc.id, { id: doc.id, ...doc.data() } as Encomienda);
+  });
+
+  entregoSnapshot.docs.forEach(doc => {
+    if (!encomiendasMap.has(doc.id)) {
+      encomiendasMap.set(doc.id, { id: doc.id, ...doc.data() } as Encomienda);
+    }
+  });
+
+  return Array.from(encomiendasMap.values()).sort((a, b) => b.numeroComprobante - a.numeroComprobante);
 };
 
 export const addEncomienda = async (encomienda: Omit<Encomienda, 'id' | 'numeroComprobante'>): Promise<string> => {

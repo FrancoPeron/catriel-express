@@ -1,6 +1,5 @@
-
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { getEncomiendas } from '../services/encomiendaService';
+import { getEncomiendas, getEncomiendasForUser } from '../services/encomiendaService';
 import { Encomienda, AbonoEn, UserProfile } from '../types';
 import Spinner from '../components/Spinner';
 import { exportToExcel } from '../services/excelService';
@@ -9,6 +8,7 @@ import { getAllUsers, updateUserRole, toggleUserBlockStatus, softDeleteUser } fr
 const UserManagementSection: React.FC = () => {
     const [users, setUsers] = useState<UserProfile[]>([]);
     const [loading, setLoading] = useState(true);
+    const [actionLoading, setActionLoading] = useState(false);
     const [openUserMenu, setOpenUserMenu] = useState<string | null>(null);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -39,16 +39,52 @@ const UserManagementSection: React.FC = () => {
 
     const handleAction = async (action: () => Promise<void>) => {
         try {
+            setActionLoading(true);
             await action();
             fetchUsers(); // Refresh user list
         } catch (error) {
             console.error("Error performing user action:", error);
             alert("Ocurrió un error al realizar la acción.");
         } finally {
+            setActionLoading(false);
             setOpenUserMenu(null);
         }
     };
     
+    const handleGenerateUserExcel = async (user: UserProfile) => {
+        setActionLoading(true);
+        try {
+            const encomiendas = await getEncomiendasForUser(user.displayName);
+            if (encomiendas.length === 0) {
+                alert(`No se encontraron encomiendas para ${user.displayName} en el último año.`);
+                return;
+            }
+
+            const dataToExport = encomiendas.map(e => ({
+                'N°': e.numeroComprobante,
+                'Fecha': e.fechaCreacion.toDate(),
+                'Remitente': e.remitente,
+                'Destinatario': e.destinatario,
+                'Observaciones': e.observaciones,
+                'Estado': e.estado,
+                'Precio': e.precio,
+                'Abono En': e.abonoEn,
+                'Pago En': e.pagoEn,
+                'Recibió': e.recibioUsuario,
+                'Entregó': e.entregoUsuario || '',
+            }));
+            
+            exportToExcel(dataToExport, `Resumen_${user.displayName}_ultimo_año.xlsx`);
+
+        } catch (error) {
+            console.error("Error generating user excel:", error);
+            alert("Error al generar el excel del usuario.");
+        } finally {
+            setActionLoading(false);
+            setOpenUserMenu(null);
+        }
+    };
+
     // FIX: Correctly typed UserCard as a React.FC to resolve issues with the 'key' prop.
     const UserCard: React.FC<{ user: UserProfile }> = ({ user }) => (
          <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg w-full">
@@ -60,16 +96,19 @@ const UserManagementSection: React.FC = () => {
                 </div>
             </div>
             <div className="relative">
-                <button onClick={() => setOpenUserMenu(openUserMenu === user.uid ? null : user.uid)} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
+                <button onClick={() => setOpenUserMenu(openUserMenu === user.uid ? null : user.uid)} className="p-2 rounded-full hover:bg-gray-200 transition-colors" disabled={actionLoading}>
                     <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"></path></svg>
                 </button>
                 {openUserMenu === user.uid && (
-                    <div ref={dropdownRef} className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 ring-1 ring-black ring-opacity-5 z-50">
+                    <div ref={dropdownRef} className="absolute right-0 mt-2 w-56 bg-white rounded-md shadow-lg py-1 ring-1 ring-black ring-opacity-5 z-50">
                         <button onClick={() => handleAction(() => updateUserRole(user.uid, user.role === 'Admin' ? 'Empleado' : 'Admin'))} className="w-full text-left block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                             {user.role === 'Admin' ? 'Quitar Admin' : 'Hacer Admin'}
                         </button>
                          <button onClick={() => handleAction(() => toggleUserBlockStatus(user.uid, !user.isBlocked))} className="w-full text-left block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                             {user.isBlocked ? 'Desbloquear' : 'Bloquear'}
+                        </button>
+                        <button onClick={() => handleGenerateUserExcel(user)} className="w-full text-left block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                            Descargar Excel (último año)
                         </button>
                         <div className="border-t border-gray-100 my-1"></div>
                         <button onClick={() => { if(window.confirm(`¿Seguro que quieres eliminar a ${user.displayName}? Esta acción no se puede deshacer.`)) { handleAction(() => softDeleteUser(user.uid)) }}} className="w-full text-left block px-4 py-2 text-sm text-red-600 hover:bg-red-50">

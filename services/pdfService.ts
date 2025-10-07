@@ -26,11 +26,11 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
         const page = pdfDoc.getPages()[0];
         
         const posData = {
-          numeroComprobante: { x: 92, y: 647 },
+          numeroComprobante: { x: 192, y: 647 },
           fechaCreacion: { x: 381, y: 646.5 },
-          pagoEn: { x: 123, y: 375 },
-          abonoEn: { x: 312, y: 375 },
-          precio: { x: 481, y: 375 },
+          pagoEn: { x: 123, y: 355 },
+          abonoEn: { x: 312, y: 355 },
+          precio: { x: 481, y: 355 },
           remitente: { x: 137, y: 573 },
           destinatario: { x: 393, y: 573 },
           remitenteDomicilio: { x: 142, y: 532 },
@@ -64,13 +64,14 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
         }
         
         // Handle signatures
+        const ySignatureOffset = -20;
         // Left side: Sender's signature (firmaEntrega)
         if (encomienda.firmaEntrega) {
             const { dataUrl, aclaracion } = encomienda.firmaEntrega;
             const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));
             const pngImage = await pdfDoc.embedPng(pngImageBytes);
-            page.drawImage(pngImage, { x: 40, y: 138, width: 150, height: 75 });
-            page.drawText(aclaracion, { x: 200, y: 138, size: 11, color: rgb(0, 0, 0) });
+            page.drawImage(pngImage, { x: 40, y: 138 + ySignatureOffset, width: 150, height: 75 });
+            page.drawText(aclaracion, { x: 200, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
         }
 
         // Right side: Receiver's signature (firmaRecibo)
@@ -78,8 +79,8 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
             const { dataUrl, aclaracion } = encomienda.firmaRecibo;
             const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));
             const pngImage = await pdfDoc.embedPng(pngImageBytes);
-            page.drawImage(pngImage, { x: 315, y: 138, width: 150, height: 75 });
-            page.drawText(aclaracion, { x: 475, y: 138, size: 11, color: rgb(0, 0, 0) });
+            page.drawImage(pngImage, { x: 315, y: 138 + ySignatureOffset, width: 150, height: 75 });
+            page.drawText(aclaracion, { x: 475, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
         }
 
         const pdfBytes = await pdfDoc.save();

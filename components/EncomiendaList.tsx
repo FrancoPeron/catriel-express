@@ -1,4 +1,3 @@
-
 import React, { useState, useRef, useEffect, ReactNode } from 'react';
 import { Encomienda, EstadoEnvio, Firma } from '../types';
 import { deleteEncomienda, updateEncomiendaStatus } from '../services/encomiendaService';
@@ -14,22 +13,6 @@ const InfoField = ({ label, value }: { label: string, value: ReactNode }) => (
       <p className="text-lg font-semibold text-gray-800 break-words">{value || 'N/A'}</p>
   </div>
 );
-
-const UserField = ({ label, name }: { label: string, name?: string }) => {
-  if (!name) return null;
-  
-  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&color=fff&size=64`;
-
-  return (
-      <div className="flex items-center gap-3">
-          <img src={avatarUrl} alt={name} className="w-10 h-10 rounded-full object-cover" />
-          <div>
-              <p className="text-base text-gray-500">{label}</p>
-              <p className="text-lg font-semibold text-gray-800">{name}</p>
-          </div>
-      </div>
-  );
-};
 
 // FIX: Made `children` prop optional to resolve TypeScript errors where it was incorrectly reported as missing.
 const ActionButton = ({ onClick, children, text, className, disabled, title }: { onClick: () => void | Promise<void>; children?: ReactNode; text: string; className?: string; disabled?: boolean; title: string }) => (
@@ -171,7 +154,7 @@ const EncomiendaList: React.FC<{
                                     <InfoField label="Domicilio" value={encomienda.remitenteDomicilio} />
                                 </div>
                             </div>
-                            <div>
+                            <div className="md:border-l md:border-gray-200 md:pl-8">
                                 <h4 className="text-xl font-semibold text-gray-800 mb-3">Destinatario</h4>
                                 <div className="space-y-4">
                                     <InfoField label="Nombre y Apellido" value={encomienda.destinatario} />
@@ -201,26 +184,25 @@ const EncomiendaList: React.FC<{
                         
                         <div className="border-t border-gray-200 pt-5">
                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                <UserField label="Recibió" name={encomienda.recibioUsuario} />
-                                {encomienda.entregoUsuario && <UserField label="Entregó" name={encomienda.entregoUsuario} />}
+                                <InfoField label="Recibió" value={encomienda.recibioUsuario} />
+                                {encomienda.entregoUsuario && <InfoField label="Entregó" value={encomienda.entregoUsuario} />}
                              </div>
                         </div>
 
                         <div className="border-t border-gray-200 pt-5">
-                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                                <h4 className="text-xl font-semibold text-gray-800">Acciones</h4>
-                                <div className="flex items-center gap-3 flex-wrap">
+                            <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+                                <div className="flex items-center gap-3 flex-wrap justify-center md:justify-start">
                                     {encomienda.estado === EstadoEnvio.EnCamino && (
                                         <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} text="En Entrega" className="bg-blue-100 text-blue-800" title="Marcar en Entrega">
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                              <path strokeLineCap="round" strokeLineJoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                                              <path strokeLineCap="round" strokeLineJoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                                             </svg>
                                         </ActionButton>
                                     )}
                                     {encomienda.estado === EstadoEnvio.EnEntrega && (
                                         <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} text="En Camino" className="bg-yellow-100 text-yellow-800" title="Marcar en Camino">
-                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLineCap="round" strokeLineJoin="round">
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                                                 <rect x="1" y="3" width="15" height="13" />
                                                 <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
                                                 <circle cx="5.5" cy="18.5" r="2.5" />
@@ -234,13 +216,16 @@ const EncomiendaList: React.FC<{
                                         </ActionButton>
                                     )}
                                     <ActionButton onClick={() => handleGeneratePDF(encomienda)} text="PDF" className="bg-gray-100 text-gray-800" title="Descargar PDF">
-                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLineCap="round" strokeLineJoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                                     </ActionButton>
+                                </div>
+                                <div className="w-full border-t border-gray-200 md:hidden my-3"></div>
+                                <div className="flex items-center gap-3 flex-wrap justify-center md:justify-end">
                                     <ActionButton onClick={() => onEdit(encomienda)} text="Editar" className="bg-gray-100 text-gray-800" disabled={encomienda.estado === EstadoEnvio.Entregado} title="Editar Encomienda">
-                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLineCap="round" strokeLineJoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                                     </ActionButton>
                                     <ActionButton onClick={() => handleDelete(encomienda.id!)} text="Borrar" className="bg-red-100 text-red-800" disabled={encomienda.estado === EstadoEnvio.Entregado && !isAdmin} title="Borrar Encomienda">
-                                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLineCap="round" strokeLineJoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                                     </ActionButton>
                                 </div>
                             </div>

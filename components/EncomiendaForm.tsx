@@ -6,13 +6,8 @@ import firebase from 'firebase/compat/app';
 import { useAuth } from '../hooks/useAuth';
 import SignaturePad from './SignaturePad';
 
-const FormSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-    <div className="bg-gray-50 p-5 rounded-lg border border-gray-200 h-full">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4">{title}</h3>
-        <div className="space-y-4">
-            {children}
-        </div>
-    </div>
+const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <h3 className="text-xl font-semibold text-gray-800 mb-4 border-b border-gray-200 pb-2">{children}</h3>
 );
 
 const FormField: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
@@ -151,28 +146,29 @@ const EncomiendaForm: React.FC<{
     <Modal isOpen={isOpen} onClose={onClose} title={encomienda ? 'Editar Encomienda' : 'Nueva Encomienda'}>
       <form onSubmit={handleSubmit} className="space-y-6">
         
-        {/* Row 1: Remitente y Destinatario */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <FormSection title="Remitente">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
+            <div className="space-y-4">
+                <SectionTitle>Remitente</SectionTitle>
                 <FormField label="Nombre y Apellido">
                     <input name="remitente" value={formData.remitente} onChange={handleChange} required className={inputStyle} />
                 </FormField>
                 <FormField label="Domicilio">
                     <input name="remitenteDomicilio" value={formData.remitenteDomicilio} onChange={handleChange} required className={inputStyle} />
                 </FormField>
-            </FormSection>
-            <FormSection title="Destinatario">
+            </div>
+            <div className="space-y-4 mt-6 md:mt-0 md:border-l md:border-gray-200 md:pl-6">
+                <SectionTitle>Destinatario</SectionTitle>
                 <FormField label="Nombre y Apellido">
                     <input name="destinatario" value={formData.destinatario} onChange={handleChange} required className={inputStyle} />
                 </FormField>
                 <FormField label="Domicilio">
                     <input name="domicilio" value={formData.domicilio} onChange={handleChange} required className={inputStyle} />
                 </FormField>
-            </FormSection>
+            </div>
         </div>
 
-        {/* Row 2: Contenido */}
-        <FormSection title="Contenido">
+        <div>
+            <SectionTitle>Contenido</SectionTitle>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <FormField label="Dice Contener">
                     <input name="diceContener" value={formData.diceContener} onChange={handleChange} required className={inputStyle} />
@@ -184,11 +180,11 @@ const EncomiendaForm: React.FC<{
                     <input name="valorDeclarado" type="number" value={formData.valorDeclarado} onChange={handleChange} className={inputStyle} />
                 </FormField>
             </div>
-        </FormSection>
-
-        {/* Row 3: Pago y Firma */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <FormSection title="Pago">
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
+            <div className="space-y-4">
+                <SectionTitle>Detalles de Pago</SectionTitle>
                 <div className="grid grid-cols-2 gap-4">
                     <FormField label="Pago en">
                         <select name="pagoEn" value={formData.pagoEn} onChange={handleChange} className={inputStyle}>
@@ -207,9 +203,10 @@ const EncomiendaForm: React.FC<{
                         <input name="contrareembolso" type="number" value={formData.contrareembolso} onChange={handleChange} className={inputStyle} />
                     </FormField>
                 </div>
-            </FormSection>
-            <FormSection title="Firma de Entrega (Remitente)">
-                {firmaEntrega ? (
+            </div>
+            <div className="space-y-4 mt-6 md:mt-0 md:border-l md:border-gray-200 md:pl-6">
+                 <SectionTitle>Firma de Entrega (Remitente)</SectionTitle>
+                 {firmaEntrega ? (
                     <div className="text-center">
                         <img src={firmaEntrega.dataUrl} alt="Firma guardada" className="mx-auto border rounded-md max-h-28" />
                         <p className="text-sm text-gray-600 mt-2">Firmado por: {firmaEntrega.aclaracion}</p>
@@ -221,11 +218,11 @@ const EncomiendaForm: React.FC<{
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L16.732 3.732z"></path></svg>
                     {firmaEntrega ? 'Editar Firma' : 'Añadir Firma'}
                 </button>
-            </FormSection>
+            </div>
         </div>
         
-        {/* Row 4: Observaciones */}
-        <FormSection title="Observaciones">
+        <div>
+            <SectionTitle>Observaciones</SectionTitle>
            <textarea
              name="observaciones"
              placeholder="Detalles adicionales..."
@@ -233,7 +230,7 @@ const EncomiendaForm: React.FC<{
              onChange={handleChange}
              className={`${inputStyle} min-h-[80px]`}
            />
-        </FormSection>
+        </div>
 
         <div className="flex justify-end gap-4 pt-4">
           <button type="button" onClick={onClose} className="bg-gray-200 text-gray-800 font-bold py-2 px-5 rounded-lg hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400 transition-all duration-300">Cancelar</button>
