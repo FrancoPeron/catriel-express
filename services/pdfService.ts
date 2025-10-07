@@ -27,10 +27,10 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
         
         const posData = {
           // Final adjustments
-          numeroComprobante: { x: 216, y: 659 }, // 4px right, 8px down
-          fechaCreacion: { x: 391, y: 656.5 }, // 10px left, 10px down
+          numeroComprobante: { x: 222, y: 662 }, // 6px right, 3px up
+          fechaCreacion: { x: 383, y: 659.5 }, // 8px left, 3px up
           
-          // Row moved down 8px
+          // Row moved down 8px from a previous state
           pagoEn: { x: 123, y: 362 },
           abonoEn: { x: 312, y: 362 },
           precio: { x: 481, y: 362 },
