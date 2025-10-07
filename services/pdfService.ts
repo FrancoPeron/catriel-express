@@ -26,13 +26,15 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
         const page = pdfDoc.getPages()[0];
         
         const posData = {
-          // Moved up and right again
-          numeroComprobante: { x: 212, y: 667 },
-          fechaCreacion: { x: 401, y: 666.5 },
-          // Moved up again
-          pagoEn: { x: 123, y: 370 },
-          abonoEn: { x: 312, y: 370 },
-          precio: { x: 481, y: 370 },
+          // Final adjustments
+          numeroComprobante: { x: 216, y: 659 }, // 4px right, 8px down
+          fechaCreacion: { x: 391, y: 656.5 }, // 10px left, 10px down
+          
+          // Row moved down 8px
+          pagoEn: { x: 123, y: 362 },
+          abonoEn: { x: 312, y: 362 },
+          precio: { x: 481, y: 362 },
+
           // Unchanged fields
           remitente: { x: 137, y: 573 },
           destinatario: { x: 393, y: 573 },
@@ -52,7 +54,7 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
                 if (key === 'fechaCreacion' && value?.toDate) {
                     text = value.toDate().toLocaleDateString('es-AR');
                 } else if (['precio', 'valorDeclarado', 'contrareembolso'].includes(key)) {
-                    text = `$${formatCurrency(value)}`;
+                    text = formatCurrency(value); // Removed '$' prefix
                 } else {
                     text = String(value);
                 }
