@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, ReactNode } from 'react';
-import { Encomienda, EstadoEnvio, Firma } from '../types';
-import { deleteEncomienda, updateEncomiendaStatus } from '../services/encomiendaService';
+import { Encomienda, EstadoEnvio, Firma, AbonoEn, PagoEn } from '../types';
+import { deleteEncomienda, updateEncomienda, updateEncomiendaStatus } from '../services/encomiendaService';
 import { useAuth } from '../hooks/useAuth';
 import SignaturePad from './SignaturePad';
 import Modal from './Modal';
@@ -31,7 +31,9 @@ const EncomiendaList: React.FC<{
     
   const { user, isAdmin } = useAuth();
   const [isFirmaModalOpen, setIsFirmaModalOpen] = useState(false);
+  const [isPagoDestinoModalOpen, setIsPagoDestinoModalOpen] = useState(false);
   const [currentEncomienda, setCurrentEncomienda] = useState<Encomienda | null>(null);
+  const [abonoDestino, setAbonoDestino] = useState<AbonoEn>(AbonoEn.Efectivo);
   const [aclaracion, setAclaracion] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -58,11 +60,30 @@ const EncomiendaList: React.FC<{
     }
   };
   
-  const openFirmaReciboModal = (encomienda: Encomienda) => {
+  const handleConfirmDeliveryClick = (encomienda: Encomienda) => {
     setCurrentEncomienda(encomienda);
     setAclaracion('');
-    setIsFirmaModalOpen(true);
+    if (encomienda.pagoEn === PagoEn.Origen) {
+        alert('Esta encomienda ya fue abonada en origen. Se procederá a la firma.');
+        setIsFirmaModalOpen(true);
+    } else {
+        setAbonoDestino(AbonoEn.Efectivo); // Reset default
+        setIsPagoDestinoModalOpen(true);
+    }
   };
+  
+  const handleConfirmPagoDestino = async () => {
+    if (!currentEncomienda || !currentEncomienda.id) return;
+    try {
+        await updateEncomienda(currentEncomienda.id, { abonoEn: abonoDestino });
+        setIsPagoDestinoModalOpen(false);
+        setIsFirmaModalOpen(true);
+    } catch (error) {
+        console.error("Error updating payment method:", error);
+        alert('Error al actualizar el método de pago.');
+    }
+  };
+
 
   const handleSaveFirmaRecibo = async (dataUrl: string) => {
     if (!currentEncomienda || !currentEncomienda.id) return;
@@ -152,6 +173,7 @@ const EncomiendaList: React.FC<{
                                 <div className="space-y-4">
                                     <InfoField label="Nombre y Apellido" value={encomienda.remitente} />
                                     <InfoField label="Domicilio" value={encomienda.remitenteDomicilio} />
+                                    <InfoField label="Teléfono" value={encomienda.remitenteTelefono} />
                                 </div>
                             </div>
                             <div className="md:border-l md:border-gray-200 md:pl-8">
@@ -159,6 +181,7 @@ const EncomiendaList: React.FC<{
                                 <div className="space-y-4">
                                     <InfoField label="Nombre y Apellido" value={encomienda.destinatario} />
                                     <InfoField label="Domicilio" value={encomienda.domicilio} />
+                                    <InfoField label="Teléfono" value={encomienda.destinatarioTelefono} />
                                 </div>
                             </div>
                         </div>
@@ -211,7 +234,7 @@ const EncomiendaList: React.FC<{
                                         </ActionButton>
                                     )}
                                     {(encomienda.estado === EstadoEnvio.EnCamino || encomienda.estado === EstadoEnvio.EnEntrega) && (
-                                        <ActionButton onClick={() => openFirmaReciboModal(encomienda)} text="Entregado" className="bg-green-100 text-green-800" title="Confirmar Entrega">
+                                        <ActionButton onClick={() => handleConfirmDeliveryClick(encomienda)} text="Entregado" className="bg-green-100 text-green-800" title="Confirmar Entrega">
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
                                         </ActionButton>
                                     )}
@@ -236,6 +259,23 @@ const EncomiendaList: React.FC<{
             );
         })}
       </div>
+
+      <Modal isOpen={isPagoDestinoModalOpen} onClose={() => setIsPagoDestinoModalOpen(false)} title="Confirmar Pago en Destino">
+        <div className="p-4 space-y-4">
+            <p className="text-gray-700">Por favor, seleccione el método con el que se abonó la encomienda.</p>
+            <select
+                value={abonoDestino}
+                onChange={(e) => setAbonoDestino(e.target.value as AbonoEn)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+            >
+                {Object.values(AbonoEn).map(abono => <option key={abono} value={abono}>{abono}</option>)}
+            </select>
+             <div className="flex justify-end gap-4 pt-4">
+                <button type="button" onClick={() => setIsPagoDestinoModalOpen(false)} className="bg-gray-200 text-gray-800 font-bold py-2 px-5 rounded-lg hover:bg-gray-300">Cancelar</button>
+                <button type="button" onClick={handleConfirmPagoDestino} className="bg-primary-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-primary-600">Confirmar y Firmar</button>
+            </div>
+        </div>
+      </Modal>
 
       <Modal isOpen={isFirmaModalOpen} onClose={() => setIsFirmaModalOpen(false)} title="Firma de Recibo">
           <div className="p-4">

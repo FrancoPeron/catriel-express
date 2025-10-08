@@ -27,21 +27,23 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
         
         const posData = {
           // Final adjustments
-          numeroComprobante: { x: 222, y: 660 }, // down 2px
-          fechaCreacion: { x: 383, y: 658.5 }, // down 1px
+          numeroComprobante: { x: 222, y: 660 }, 
+          fechaCreacion: { x: 383, y: 658.5 },
           
-          pagoEn: { x: 123, y: 361 }, // down 1px
-          abonoEn: { x: 312, y: 361 }, // down 1px
-          precio: { x: 481, y: 361 }, // down 1px
+          pagoEn: { x: 123, y: 361 },
+          abonoEn: { x: 312, y: 361 },
+          precio: { x: 481, y: 361 },
 
-          remitente: { x: 137, y: 572 }, // down 1px
-          destinatario: { x: 393, y: 572 }, // down 1px
-          remitenteDomicilio: { x: 142, y: 531 }, // down 1px
-          domicilio: { x: 408, y: 531 }, // down 1px
-          diceContener: { x: 160, y: 490 }, // down 1px
-          cantidad: { x: 400, y: 490 }, // down 1px
-          valorDeclarado: { x: 179, y: 449 }, // down 1px
-          contrareembolso: { x: 459, y: 449 }, // down 1px
+          remitente: { x: 137, y: 572 },
+          destinatario: { x: 393, y: 572 },
+          remitenteDomicilio: { x: 142, y: 531 },
+          domicilio: { x: 408, y: 531 },
+          remitenteTelefono: { x: 142, y: 508 },
+          destinatarioTelefono: { x: 408, y: 508 },
+          diceContener: { x: 160, y: 490 },
+          cantidad: { x: 400, y: 490 },
+          valorDeclarado: { x: 179, y: 449 },
+          contrareembolso: { x: 459, y: 449 },
         };
 
         for (const [key, pos] of Object.entries(posData)) {
@@ -67,8 +69,7 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
         }
         
         // Handle signatures
-        const ySignatureOffset = -21; // Lowered by 1px
-        // Left side: Sender's signature (firmaEntrega) - Made larger and moved right
+        const ySignatureOffset = -21;
         if (encomienda.firmaEntrega) {
             const { dataUrl, aclaracion } = encomienda.firmaEntrega;
             const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));
@@ -77,7 +78,6 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
             page.drawText(aclaracion, { x: 230, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
         }
 
-        // Right side: Receiver's signature (firmaRecibo) - Made larger and moved right
         if (encomienda.firmaRecibo) {
             const { dataUrl, aclaracion } = encomienda.firmaRecibo;
             const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));

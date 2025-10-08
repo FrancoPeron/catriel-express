@@ -31,12 +31,14 @@ export interface Encomienda {
   // Destinatario
   destinatario: string;
   domicilio: string;
+  destinatarioTelefono?: string;
   cantidad: number;
   contrareembolso: number;
 
   // Remitente
   remitente: string;
   remitenteDomicilio: string;
+  remitenteTelefono?: string;
   diceContener: string;
   valorDeclarado: number;
 
