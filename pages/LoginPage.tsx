@@ -1,8 +1,12 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 
 const LoginPage: React.FC = () => {
   const { login } = useAuth();
+
+  useEffect(() => {
+    document.title = 'CE | Ingresar';
+  }, []);
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-gray-100">

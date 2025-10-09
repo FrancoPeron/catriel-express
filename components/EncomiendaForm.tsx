@@ -37,7 +37,7 @@ const EncomiendaForm: React.FC<{
         diceContener: '',
         valorDeclarado: 0,
         observaciones: '',
-        pagoEn: PagoEn.Destino,
+        pagoEn: PagoEn.Origen,
         abonoEn: AbonoEn.Efectivo,
         precio: 0,
         estado: EstadoEnvio.EnCamino,
@@ -83,7 +83,7 @@ const EncomiendaForm: React.FC<{
                     diceContener: '',
                     valorDeclarado: 0,
                     observaciones: '',
-                    pagoEn: PagoEn.Destino,
+                    pagoEn: PagoEn.Origen,
                     abonoEn: AbonoEn.Efectivo,
                     precio: 0,
                     estado: EstadoEnvio.EnCamino,
@@ -92,6 +92,14 @@ const EncomiendaForm: React.FC<{
             }
         }
     }, [encomienda, isOpen]);
+    
+    useEffect(() => {
+        if (formData.pagoEn === PagoEn.Destino) {
+            // When payment is at destination, the payment method is decided upon delivery.
+            // We disable the input, but reset the value to a sensible default.
+            setFormData(prev => ({ ...prev, abonoEn: AbonoEn.Efectivo }));
+        }
+    }, [formData.pagoEn]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value, type } = e.target;
@@ -211,13 +219,17 @@ const EncomiendaForm: React.FC<{
                                     {Object.values(PagoEn).map(p => <option key={p} value={p}>{p}</option>)}
                                 </select>
                             </FormField>
-                            {formData.pagoEn === PagoEn.Origen && (
-                                <FormField label="Abono en">
-                                    <select name="abonoEn" value={formData.abonoEn} onChange={handleChange} className={`${inputStyle} custom-select`}>
-                                        {Object.values(AbonoEn).map(p => <option key={p} value={p}>{p}</option>)}
-                                    </select>
-                                </FormField>
-                            )}
+                            <FormField label="Abono en">
+                                <select 
+                                    name="abonoEn" 
+                                    value={formData.abonoEn} 
+                                    onChange={handleChange} 
+                                    disabled={formData.pagoEn === PagoEn.Destino}
+                                    className={`${inputStyle} custom-select ${formData.pagoEn === PagoEn.Destino ? 'bg-gray-100 opacity-70 cursor-not-allowed' : ''}`}
+                                >
+                                    {Object.values(AbonoEn).map(p => <option key={p} value={p}>{p}</option>)}
+                                </select>
+                            </FormField>
                             <FormField label="Precio ($)">
                                 <input name="precio" type="number" value={formData.precio} onChange={handleChange} required className={inputStyle} />
                             </FormField>
@@ -281,7 +293,7 @@ const EncomiendaForm: React.FC<{
             </div>
         </div>
         
-        <div className="flex-grow">
+        <div className="flex-grow min-h-[450px]">
             {renderStepContent()}
         </div>
 

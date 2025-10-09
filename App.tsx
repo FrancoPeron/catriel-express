@@ -20,6 +20,21 @@ const App: React.FC = () => {
     setCurrentPage(Page.Dashboard);
   }, [user]);
 
+  useEffect(() => {
+    switch (currentPage) {
+      case Page.Dashboard:
+        document.title = 'Catriel Express';
+        break;
+      case Page.Estadisticas:
+        if (isAdmin) {
+          document.title = 'CE | Estadísticas';
+        }
+        break;
+      default:
+        document.title = 'Catriel Express';
+    }
+  }, [currentPage, isAdmin]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-gray-100">
