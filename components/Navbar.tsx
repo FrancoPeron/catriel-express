@@ -1,5 +1,4 @@
-
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { Page } from '../App';
 
@@ -10,11 +9,26 @@ interface NavbarProps {
 
 const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
   const { user, logout, isAdmin } = useAuth();
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdown on click outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
 
   const NavLink: React.FC<{ page: Page, children: React.ReactNode }> = ({ page, children }) => (
     <button
       onClick={() => setCurrentPage(page)}
-      className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
+      className={`px-3 py-2 text-sm font-semibold rounded-md transition-colors ${
         currentPage === page
           ? 'bg-primary-100 text-primary-700'
           : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
@@ -77,38 +91,69 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
                     </svg>
                 </button>
             </div>
-            <nav className="hidden md:flex items-center space-x-4">
+            <nav className="hidden md:flex items-center space-x-6 ml-10">
               <NavLink page={Page.Dashboard}>Encomiendas</NavLink>
               {isAdmin && <NavLink page={Page.Estadisticas}>Estadísticas</NavLink>}
             </nav>
           </div>
+          
           <div className="flex items-center">
-            <div className="flex items-center ml-4 md:ml-6">
-                <span className="text-gray-800 text-sm font-medium mr-3 hidden sm:block">{user?.displayName}</span>
-                <img
-                  className="h-9 w-9 rounded-full object-cover"
-                  src={user?.photoURL || `https://ui-avatars.com/api/?name=${user?.displayName}&background=fcd34d&color=1e293b`}
-                  alt="User avatar"
-                />
-                <button
-                    onClick={logout}
-                    className="ml-4 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-md transition-colors"
-                    aria-label="Cerrar sesión"
-                >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 sm:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                    </svg>
-                    <span className="hidden sm:inline">Cerrar sesión</span>
-                </button>
+            <div className="relative ml-3" ref={dropdownRef}>
+                <div>
+                    <button
+                        type="button"
+                        onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                        className="flex text-sm bg-gray-100 rounded-full focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500"
+                        id="user-menu-button"
+                        aria-expanded={isDropdownOpen}
+                        aria-haspopup="true"
+                    >
+                        <span className="sr-only">Open user menu</span>
+                        <img
+                            className="h-9 w-9 rounded-full object-cover"
+                            src={user?.photoURL || `https://ui-avatars.com/api/?name=${user?.displayName}&background=fcd34d&color=1e293b`}
+                            alt="User avatar"
+                        />
+                    </button>
+                </div>
+                {isDropdownOpen && (
+                    <div
+                        className="origin-top-right absolute right-0 mt-2 w-48 rounded-md shadow-lg py-1 bg-white ring-1 ring-black ring-opacity-5 focus:outline-none z-50"
+                        role="menu"
+                        aria-orientation="vertical"
+                        aria-labelledby="user-menu-button"
+                    >
+                        {isAdmin && (
+                            <a
+                                href="#"
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    setCurrentPage(Page.Estadisticas);
+                                    setIsDropdownOpen(false);
+                                }}
+                                className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                role="menuitem"
+                            >
+                                Estadísticas
+                            </a>
+                        )}
+                        <a
+                            href="#"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                logout();
+                                setIsDropdownOpen(false);
+                            }}
+                            className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                            role="menuitem"
+                        >
+                            Salir
+                        </a>
+                    </div>
+                )}
             </div>
           </div>
         </div>
-        <nav className="md:hidden mt-2 pb-2 border-t border-gray-200">
-            <div className="flex justify-around items-center pt-2">
-                <NavLink page={Page.Dashboard}>Encomiendas</NavLink>
-                {isAdmin && <NavLink page={Page.Estadisticas}>Estadísticas</NavLink>}
-            </div>
-        </nav>
       </div>
     </header>
   );
