@@ -9,7 +9,7 @@ const LoginPage: React.FC = () => {
   }, []);
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100">
+    <div className="flex items-center justify-center min-h-screen bg-slate-100">
       <div className="p-8 bg-white rounded-xl shadow-2xl max-w-sm w-full text-center transform hover:scale-105 transition-transform duration-300">
         <svg className="mx-auto h-24 w-auto mb-6" viewBox="0 0 153 60" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M65.5425 0.0559224C64.59 0.14384 63.7841 0.53947 63.4617 1.06698C63.3592 1.24281 62.3481 3.52868 61.2198 6.15156C59.5054 10.1372 59.1684 11.0163 59.2124 11.5292C59.2563 12.0567 59.3296 12.1593 59.7692 12.3791C60.2088 12.6135 60.7363 12.6428 63.7988 12.6428C68.18 12.6282 68.2093 12.6282 68.9273 11.0603L69.4255 10.0053H67.1543C64.8538 10.0053 64.3116 9.90272 64.3116 9.46313C64.3116 9.05285 66.8319 3.27958 67.125 3.01582C67.3741 2.78137 67.7697 2.75207 70.0263 2.70811L72.6345 2.6495L72.9569 1.91685C73.206 1.33073 73.2499 1.09628 73.118 0.83253C72.8103 0.129187 72.5026 0.0705754 69.3669 0.0119635C67.7551 -0.0173424 66.026 0.0119635 65.5425 0.0559224Z" fill="black"/>

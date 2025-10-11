@@ -1,11 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import firebase from 'firebase/compat/app';
 import { auth, googleProvider } from '../firebase';
+import { UserProfile } from '../types';
 
 
 interface AuthContextType {
   user: firebase.User | null;
-  isAdmin: boolean; // This will now be controlled from App.tsx
+  userProfile: UserProfile | null;
+  setUserProfile: (profile: UserProfile | null) => void;
+  isAdmin: boolean;
   loading: boolean;
   login: () => Promise<void>;
   logout: () => Promise<void>;
@@ -15,6 +18,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<firebase.User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -41,9 +45,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  // isAdmin is removed from the provider's direct state management
-  // It will be passed down from App.tsx or handled there
-  const value = { user, isAdmin: false, loading, login, logout };
+  const isAdmin = userProfile?.role === 'Admin' || userProfile?.role === 'Desarrollador';
+  const value = { user, userProfile, setUserProfile, isAdmin, loading, login, logout };
 
   return (
     <AuthContext.Provider value={value}>

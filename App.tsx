@@ -15,8 +15,7 @@ export enum Page {
 }
 
 const App: React.FC = () => {
-  const { user, loading, logout } = useAuth();
-  const [isAdmin, setIsAdmin] = useState(false);
+  const { user, loading, logout, setUserProfile, isAdmin } = useAuth();
   const [internalLoading, setInternalLoading] = useState(true);
   const [authedUser, setAuthedUser] = useState<any | null>(null);
 
@@ -24,7 +23,6 @@ const App: React.FC = () => {
   const seedAttempted = useRef(false);
 
   useEffect(() => {
-    // This effect runs only when the auth state is determined
     if (!loading) {
       if (user) {
         handleUserProfileCreation(user, ['francomatiasperon@gmail.com'])
@@ -34,13 +32,12 @@ const App: React.FC = () => {
               alert('Tu cuenta ha sido bloqueada o eliminada. Contacta a un administrador.');
               await logout();
               setAuthedUser(null);
-              setIsAdmin(false);
+              setUserProfile(null);
             } else {
               setAuthedUser(user);
-              setIsAdmin(userProfile?.role === 'Admin');
+              setUserProfile(userProfile);
               if (!seedAttempted.current) {
                 seedAttempted.current = true;
-                // Run seeding in background, don't block UI
                 seedDatabase().catch(console.error);
               }
             }
@@ -48,19 +45,19 @@ const App: React.FC = () => {
           .catch(async (err) => {
              console.error("Error processing user profile:", err);
              await logout();
+             setUserProfile(null);
           })
           .finally(() => setInternalLoading(false));
       } else {
         setAuthedUser(null);
-        setIsAdmin(false);
+        setUserProfile(null);
         setInternalLoading(false);
       }
     }
-  }, [user, loading, logout]);
+  }, [user, loading, logout, setUserProfile]);
 
 
   useEffect(() => {
-    // Default to dashboard on load/login
     setCurrentPage(Page.Dashboard);
   }, [authedUser]);
 
@@ -81,7 +78,7 @@ const App: React.FC = () => {
 
   if (loading || internalLoading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-100">
+      <div className="flex items-center justify-center min-h-screen bg-slate-100">
         <Spinner />
       </div>
     );
@@ -99,7 +96,6 @@ const App: React.FC = () => {
         if (isAdmin) {
           return <EstadisticasPage />;
         }
-        // Redirect to dashboard if not admin
         setCurrentPage(Page.Dashboard);
         return <DashboardPage />;
       default:
@@ -108,7 +104,7 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className="min-h-screen bg-slate-100">
       <Navbar currentPage={currentPage} setCurrentPage={setCurrentPage} />
       <main>
         {renderCurrentPage()}

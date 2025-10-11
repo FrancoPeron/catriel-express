@@ -8,7 +8,7 @@ interface NavbarProps {
 }
 
 const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
-  const { user, logout, isAdmin } = useAuth();
+  const { user, logout, isAdmin, userProfile } = useAuth();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -34,6 +34,15 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
       {children}
     </button>
   );
+  
+  const getRoleText = () => {
+    if (!userProfile) return 'Empleado';
+    switch (userProfile.role) {
+        case 'Admin': return 'Administrador';
+        case 'Desarrollador': return 'Desarrollador';
+        default: return 'Empleado';
+    }
+  };
 
   return (
     <header className="bg-white shadow-sm sticky top-0 z-40">
@@ -88,44 +97,45 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
                     </svg>
                 </button>
             </div>
-            <nav className="hidden md:block">
-              <div className="flex items-baseline space-x-4">
-                <NavLink page={Page.Dashboard}>Encomiendas</NavLink>
-                {isAdmin && <NavLink page={Page.Estadisticas}>Estadísticas</NavLink>}
-              </div>
+            <nav className="hidden md:flex items-center space-x-2">
+              <NavLink page={Page.Dashboard}>Encomiendas</NavLink>
+              {isAdmin && <NavLink page={Page.Estadisticas}>Estadísticas</NavLink>}
             </nav>
           </div>
-          <div className="flex items-center">
+          <div className="flex items-center gap-4">
+            <div className="md:hidden">
+                <NavLink page={Page.Dashboard}>Encomiendas</NavLink>
+                {isAdmin && <NavLink page={Page.Estadisticas}>Estadísticas</NavLink>}
+            </div>
             <div className="relative" ref={dropdownRef}>
-              <button onClick={() => setIsDropdownOpen(!isDropdownOpen)} className="flex items-center gap-3 text-left p-2 rounded-full hover:bg-gray-100 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500">
-                 <img className="h-9 w-9 rounded-full object-cover" src={user?.photoURL || `https://ui-avatars.com/api/?name=${user?.displayName || user?.email}&background=f59e0b&color=fff`} alt="User avatar" />
-                 <div className="hidden sm:block">
-                    <p className="text-sm font-bold text-gray-800">{user?.displayName || user?.email}</p>
-                    <p className="text-xs text-gray-500">{isAdmin ? 'Administrador' : 'Empleado'}</p>
-                 </div>
+              <button
+                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                className="flex items-center space-x-2 focus:outline-none p-2 rounded-full hover:bg-gray-100 transition-colors"
+              >
+                <img
+                  className="h-9 w-9 rounded-full object-cover"
+                  src={user?.photoURL || `https://ui-avatars.com/api/?name=${user?.displayName}&background=fcd34d&color=1e293b`}
+                  alt="User avatar"
+                />
+                <div className="hidden lg:block text-left">
+                    <p className="text-sm font-bold text-gray-800">{user?.displayName}</p>
+                    <p className="text-xs text-gray-500">{getRoleText()}</p>
+                </div>
+                <svg className="h-5 w-5 text-gray-500 hidden lg:block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7 7" />
+                </svg>
               </button>
               {isDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded-md shadow-lg py-1 ring-1 ring-black ring-opacity-5 z-50">
-                   {isAdmin && (
-                    <button
-                        onClick={() => {
-                            setCurrentPage(Page.Estadisticas);
-                            setIsDropdownOpen(false);
-                        }}
-                        className="w-full text-left block px-4 py-2 text-base text-gray-700 hover:bg-gray-100 md:hidden"
-                    >
-                        Estadísticas
-                    </button>
-                  )}
-                  <div className="border-t border-gray-100 my-1 md:hidden"></div>
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 ring-1 ring-black ring-opacity-5 z-50">
+                   <div className="px-4 py-2 border-b lg:hidden">
+                        <p className="text-sm font-bold text-gray-800 truncate">{user?.displayName}</p>
+                        <p className="text-xs text-gray-500">{getRoleText()}</p>
+                    </div>
                   <button
-                    onClick={() => {
-                      logout();
-                      setIsDropdownOpen(false);
-                    }}
-                    className="w-full text-left block px-4 py-2 text-base text-red-600 hover:bg-red-50"
+                    onClick={logout}
+                    className="w-full text-left block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
                   >
-                    Salir
+                    Cerrar sesión
                   </button>
                 </div>
               )}
@@ -136,5 +146,5 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
     </header>
   );
 };
-
+// FIX: Add default export for the Navbar component to resolve the import error.
 export default Navbar;
