@@ -121,8 +121,11 @@ const EncomiendaForm: React.FC<{
         });
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const handleSubmit = async () => {
+        if (!firmaEntrega) {
+            alert('Por favor, complete la firma del remitente antes de guardar.');
+            return;
+        }
         setLoading(true);
 
         const dataToSave = {
@@ -275,7 +278,7 @@ const EncomiendaForm: React.FC<{
     return (
     <>
     <Modal isOpen={isOpen} onClose={onClose} title={encomienda ? 'Editar Encomienda' : 'Nueva Encomienda'}>
-      <form onSubmit={handleSubmit} className="flex flex-col h-full">
+      <div className="flex flex-col h-full">
         {/* Progress Bar */}
         <div className="mb-6">
             <div className="flex justify-between mb-1">
@@ -305,12 +308,12 @@ const EncomiendaForm: React.FC<{
                 Siguiente
               </button>
           ) : (
-              <button type="submit" className="bg-green-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-green-600 disabled:opacity-50" disabled={loading}>
+              <button type="button" onClick={handleSubmit} className="bg-green-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-green-600 disabled:opacity-50" disabled={loading || !firmaEntrega}>
                 {loading ? 'Guardando...' : 'Guardar Encomienda'}
               </button>
           )}
         </div>
-      </form>
+      </div>
     </Modal>
     </>
   );
