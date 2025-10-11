@@ -43,10 +43,9 @@ const EncomiendaForm: React.FC<{
         estado: EstadoEnvio.EnCamino,
     });
     const [firmaEntrega, setFirmaEntrega] = useState<Firma | null>(null);
-    const [isFirmaModalOpen, setIsFirmaModalOpen] = useState(false);
     const [loading, setLoading] = useState(false);
 
-    const steps = ['Remitente', 'Destinatario', 'Contenido', 'Pago', 'Firma', 'Observaciones'];
+    const steps = ['Remitente', 'Destinatario', 'Contenido', 'Pago', 'Firma'];
 
     useEffect(() => {
         if (isOpen) {
@@ -113,7 +112,6 @@ const EncomiendaForm: React.FC<{
     const handleSaveFirma = (dataUrl: string) => {
         if (!formData.remitente.trim()) {
             alert('Por favor, ingrese el nombre del remitente antes de firmar.');
-            setIsFirmaModalOpen(false);
             return;
         }
         setFirmaEntrega({
@@ -121,7 +119,6 @@ const EncomiendaForm: React.FC<{
             aclaracion: formData.remitente,
             fecha: new Date().toISOString()
         });
-        setIsFirmaModalOpen(false);
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -194,8 +191,8 @@ const EncomiendaForm: React.FC<{
                 );
             case 2: // Contenido
                 return (
-                    <div>
-                        <SectionTitle>Contenido</SectionTitle>
+                    <div className="space-y-4">
+                        <SectionTitle>Contenido y Observaciones</SectionTitle>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <FormField label="Dice Contener">
                                 <input name="diceContener" value={formData.diceContener} onChange={handleChange} required className={inputStyle} />
@@ -207,6 +204,15 @@ const EncomiendaForm: React.FC<{
                                 <input name="valorDeclarado" type="number" value={formData.valorDeclarado} onChange={handleChange} className={inputStyle} />
                             </FormField>
                         </div>
+                         <FormField label="Observaciones">
+                            <textarea
+                                name="observaciones"
+                                placeholder="Detalles adicionales..."
+                                value={formData.observaciones}
+                                onChange={handleChange}
+                                className={`${inputStyle} min-h-[120px]`}
+                            />
+                        </FormField>
                     </div>
                 );
             case 3: // Pago
@@ -247,27 +253,18 @@ const EncomiendaForm: React.FC<{
                             <div className="text-center">
                                 <img src={firmaEntrega.dataUrl} alt="Firma guardada" className="mx-auto border rounded-md max-h-40" />
                                 <p className="text-sm text-gray-600 mt-2">Firmado por: {firmaEntrega.aclaracion}</p>
+                                <button type="button" onClick={() => setFirmaEntrega(null)} className="mt-2 text-sm text-primary-600 hover:underline">
+                                    Firmar de nuevo
+                                </button>
                             </div>
                         ) : (
-                            <p className="text-center text-gray-500 py-8">No hay firma de entrega.</p>
+                            <>
+                                <p className="text-center text-gray-600 mb-4">
+                                    Firmando como: <span className="font-bold text-gray-800">{formData.remitente || "..."}</span>
+                                </p>
+                                <SignaturePad onSave={handleSaveFirma} />
+                            </>
                         )}
-                         <button type="button" onClick={() => setIsFirmaModalOpen(true)} className="w-full mt-4 bg-gray-100 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400 transition-all duration-300 flex items-center justify-center gap-2">
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L16.732 3.732z"></path></svg>
-                            {firmaEntrega ? 'Editar Firma' : 'Añadir Firma'}
-                        </button>
-                    </div>
-                );
-            case 5: // Observaciones
-                 return (
-                     <div>
-                        <SectionTitle>Observaciones</SectionTitle>
-                       <textarea
-                         name="observaciones"
-                         placeholder="Detalles adicionales..."
-                         value={formData.observaciones}
-                         onChange={handleChange}
-                         className={`${inputStyle} min-h-[120px]`}
-                       />
                     </div>
                 );
             default:
@@ -314,15 +311,6 @@ const EncomiendaForm: React.FC<{
           )}
         </div>
       </form>
-    </Modal>
-
-    <Modal isOpen={isFirmaModalOpen} onClose={() => setIsFirmaModalOpen(false)} title="Firma de Entrega (Remitente)">
-        <div className="p-4">
-            <p className="text-center text-gray-600 mb-4">
-                Firmando como: <span className="font-bold text-gray-800">{formData.remitente || "..."}</span>
-            </p>
-            <SignaturePad onSave={handleSaveFirma} />
-        </div>
     </Modal>
     </>
   );
