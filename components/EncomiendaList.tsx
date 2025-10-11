@@ -165,8 +165,8 @@ const EncomiendaList: React.FC<{
                   </div>
                 </div>
 
-                <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isExpanded ? 'max-h-[1500px]' : 'max-h-0'}`}>
-                    <div className="px-5 pb-5 border-t border-gray-200 pt-5 space-y-6">
+                <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isExpanded ? 'max-h-[2000px]' : 'max-h-0'}`}>
+                    <div className="px-5 pb-8 border-t border-gray-200 pt-5 space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
                             <div>
                                 <h4 className="text-xl font-semibold text-gray-800 mb-3">Remitente</h4>
@@ -214,7 +214,7 @@ const EncomiendaList: React.FC<{
 
                         <div className="border-t border-gray-200 pt-5">
                             <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-                                <div className="w-full flex flex-col md:flex-row items-center gap-3 flex-wrap justify-center md:justify-start">
+                                <div className="w-full flex flex-col md:flex-row items-center gap-4 flex-wrap justify-center md:justify-start">
                                     {encomienda.estado === EstadoEnvio.EnCamino && (
                                         <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} text="En Entrega" className="bg-blue-100 text-blue-800" title="Marcar en Entrega">
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -234,7 +234,7 @@ const EncomiendaList: React.FC<{
                                         </ActionButton>
                                     )}
                                     {(encomienda.estado === EstadoEnvio.EnCamino || encomienda.estado === EstadoEnvio.EnEntrega) && (
-                                        <ActionButton onClick={() => handleConfirmDeliveryClick(encomienda)} text="Entregado" className="bg-green-100 text-green-800" title="Confirmar Entrega">
+                                        <ActionButton onClick={() => handleConfirmDeliveryClick(encomienda)} text="Entregar" className="bg-green-100 text-green-800" title="Confirmar Entrega">
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
                                         </ActionButton>
                                     )}
@@ -243,7 +243,7 @@ const EncomiendaList: React.FC<{
                                     </ActionButton>
                                 </div>
                                 <div className="w-full border-t border-gray-200 md:hidden my-3"></div>
-                                <div className="w-full flex flex-col md:flex-row items-center gap-3 flex-wrap justify-center md:justify-end">
+                                <div className="w-full flex flex-col md:flex-row items-center gap-4 flex-wrap justify-center md:justify-end">
                                     <ActionButton onClick={() => onEdit(encomienda)} text="Editar" className="bg-gray-100 text-gray-800" disabled={encomienda.estado === EstadoEnvio.Entregado} title="Editar Encomienda">
                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                                     </ActionButton>

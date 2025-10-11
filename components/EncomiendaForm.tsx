@@ -7,12 +7,12 @@ import { useAuth } from '../hooks/useAuth';
 import SignaturePad from './SignaturePad';
 
 const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <h3 className="text-xl font-semibold text-gray-800 mb-4">{children}</h3>
+    <h3 className="text-2xl font-semibold text-gray-800 mb-4">{children}</h3>
 );
 
 const FormField: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
     <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+        <label className="block text-base font-medium text-gray-700 mb-1">{label}</label>
         {children}
     </div>
 );
@@ -158,7 +158,7 @@ const EncomiendaForm: React.FC<{
     const nextStep = () => setCurrentStep(prev => Math.min(prev + 1, steps.length - 1));
     const prevStep = () => setCurrentStep(prev => Math.max(prev - 1, 0));
 
-    const inputStyle = "w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors";
+    const inputStyle = "text-base w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors";
 
     const renderStepContent = () => {
         switch (currentStep) {

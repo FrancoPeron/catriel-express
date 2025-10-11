@@ -1,4 +1,3 @@
-
 import React, { useRef, useEffect, useCallback } from 'react';
 
 declare global {
@@ -53,7 +52,7 @@ const SignaturePadComponent: React.FC<SignaturePadProps> = ({ onSave }) => {
 
   return (
     <div>
-      <div className="border border-gray-300 rounded-md w-full h-64 bg-white">
+      <div className="border border-gray-300 rounded-md w-full h-80 bg-white">
         <canvas ref={canvasRef} className="w-full h-full"></canvas>
       </div>
       <div className="flex justify-end gap-4 mt-4">
