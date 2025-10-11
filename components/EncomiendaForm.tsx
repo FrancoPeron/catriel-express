@@ -289,15 +289,12 @@ const EncomiendaForm: React.FC<{
                                 <FormField label="Aclaración de Firma (Opcional)">
                                     <input 
                                         type="text"
-                                        placeholder="Nombre de quien firma"
+                                        placeholder="Nombre de quien firma (sino se usará el remitente)"
                                         value={aclaracionFirma}
                                         onChange={(e) => setAclaracionFirma(e.target.value)}
                                         className={inputStyle}
                                     />
                                 </FormField>
-                                <p className="text-center text-sm text-gray-600 my-2">
-                                    Si no ingresa una aclaración, se usará el nombre del remitente: <span className="font-bold text-gray-800">{formData.remitente || "..."}</span>
-                                </p>
                                 <SignaturePad onSave={handleSaveFirma} />
                             </>
                         )}
@@ -326,7 +323,7 @@ const EncomiendaForm: React.FC<{
             </div>
         </div>
         
-        <div className="flex-grow min-h-[450px]">
+        <div className="flex-grow min-h-[450px] pb-8">
             {renderStepContent()}
         </div>
 

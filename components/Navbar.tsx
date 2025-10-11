@@ -105,14 +105,14 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
                  </div>
               </button>
               {isDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 ring-1 ring-black ring-opacity-5 z-50">
+                <div className="absolute right-0 mt-2 w-56 bg-white rounded-md shadow-lg py-1 ring-1 ring-black ring-opacity-5 z-50">
                    {isAdmin && (
                     <button
                         onClick={() => {
                             setCurrentPage(Page.Estadisticas);
                             setIsDropdownOpen(false);
                         }}
-                        className="w-full text-left block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 md:hidden"
+                        className="w-full text-left block px-4 py-2 text-base text-gray-700 hover:bg-gray-100 md:hidden"
                     >
                         Estadísticas
                     </button>
@@ -123,7 +123,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
                       logout();
                       setIsDropdownOpen(false);
                     }}
-                    className="w-full text-left block px-4 py-2 text-sm text-red-600 hover:bg-red-50"
+                    className="w-full text-left block px-4 py-2 text-base text-red-600 hover:bg-red-50"
                   >
                     Salir
                   </button>

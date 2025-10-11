@@ -1,10 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from './hooks/useAuth';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import EstadisticasPage from './pages/EstadisticasPage';
 import Navbar from './components/Navbar';
 import Spinner from './components/Spinner';
+import { seedDatabase } from './services/seedService';
+import { UserProfile } from './types';
+import { getUserProfile, handleUserProfileCreation } from './services/userService';
 
 export enum Page {
   Dashboard,
@@ -12,13 +15,54 @@ export enum Page {
 }
 
 const App: React.FC = () => {
-  const { user, loading, isAdmin } = useAuth();
+  const { user, loading, logout } = useAuth();
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [internalLoading, setInternalLoading] = useState(true);
+  const [authedUser, setAuthedUser] = useState<any | null>(null);
+
   const [currentPage, setCurrentPage] = useState<Page>(Page.Dashboard);
+  const seedAttempted = useRef(false);
+
+  useEffect(() => {
+    // This effect runs only when the auth state is determined
+    if (!loading) {
+      if (user) {
+        handleUserProfileCreation(user, ['francomatiasperon@gmail.com'])
+          .then(() => getUserProfile(user.uid))
+          .then(async (userProfile: UserProfile | null) => {
+            if (userProfile && (userProfile.isBlocked || userProfile.isDeleted)) {
+              alert('Tu cuenta ha sido bloqueada o eliminada. Contacta a un administrador.');
+              await logout();
+              setAuthedUser(null);
+              setIsAdmin(false);
+            } else {
+              setAuthedUser(user);
+              setIsAdmin(userProfile?.role === 'Admin');
+              if (!seedAttempted.current) {
+                seedAttempted.current = true;
+                // Run seeding in background, don't block UI
+                seedDatabase().catch(console.error);
+              }
+            }
+          })
+          .catch(async (err) => {
+             console.error("Error processing user profile:", err);
+             await logout();
+          })
+          .finally(() => setInternalLoading(false));
+      } else {
+        setAuthedUser(null);
+        setIsAdmin(false);
+        setInternalLoading(false);
+      }
+    }
+  }, [user, loading, logout]);
+
 
   useEffect(() => {
     // Default to dashboard on load/login
     setCurrentPage(Page.Dashboard);
-  }, [user]);
+  }, [authedUser]);
 
   useEffect(() => {
     switch (currentPage) {
@@ -35,7 +79,7 @@ const App: React.FC = () => {
     }
   }, [currentPage, isAdmin]);
 
-  if (loading) {
+  if (loading || internalLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-gray-100">
         <Spinner />
@@ -43,7 +87,7 @@ const App: React.FC = () => {
     );
   }
 
-  if (!user) {
+  if (!authedUser) {
     return <LoginPage />;
   }
 

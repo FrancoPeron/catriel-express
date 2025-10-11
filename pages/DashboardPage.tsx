@@ -21,7 +21,7 @@ const DashboardPage: React.FC = () => {
   const fetchEncomiendas = useCallback(() => {
     setLoading(true);
     // Limit load to 50 for better performance
-    getEncomiendas(50)
+    getEncomiendas(100)
       .then(data => {
         setEncomiendas(data);
         setLoading(false);
@@ -56,6 +56,12 @@ const DashboardPage: React.FC = () => {
     handleCloseModal();
     fetchEncomiendas();
   };
+  
+  const statusOrder = {
+      [EstadoEnvio.EnCamino]: 1,
+      [EstadoEnvio.EnEntrega]: 2,
+      [EstadoEnvio.Entregado]: 3,
+  };
 
   const filteredEncomiendas = useMemo(() => {
     return encomiendas
@@ -71,7 +77,15 @@ const DashboardPage: React.FC = () => {
         );
       })
       .filter(e => filterEstado === '' || e.estado === filterEstado)
-      .filter(e => filterAbono === '' || e.abonoEn === filterAbono);
+      .filter(e => filterAbono === '' || e.abonoEn === filterAbono)
+      .sort((a, b) => {
+          const orderA = statusOrder[a.estado] ?? 99;
+          const orderB = statusOrder[b.estado] ?? 99;
+          if (orderA !== orderB) {
+            return orderA - orderB;
+          }
+          return b.numeroComprobante - a.numeroComprobante;
+      });
   }, [encomiendas, searchTerm, filterEstado, filterAbono]);
 
   const pageCount = Math.ceil(filteredEncomiendas.length / ITEMS_PER_PAGE);
@@ -87,8 +101,8 @@ const DashboardPage: React.FC = () => {
   }
   
   return (
-    <div className="container mx-auto p-4 md:p-8">
-      <div className="bg-gray-100 p-6 rounded-2xl shadow-lg">
+    <div className="container mx-auto p-0 md:p-8">
+      <div className="bg-gray-100 p-4 sm:p-6 rounded-none sm:rounded-2xl sm:shadow-lg">
         {/* Filters and Search */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
           <input
