@@ -23,6 +23,14 @@ export const handleUserProfileCreation = async (user: firebase.User, adminEmails
             isDeleted: false,
         };
         await userRef.set(newUserProfile);
+    } else {
+        // User exists, ensure the special user is an Admin.
+        const userProfile = snapshot.data() as UserProfile;
+        if (adminEmails.includes(userProfile.email)) {
+            if (userProfile.role !== 'Admin') {
+                await userRef.update({ role: 'Admin' });
+            }
+        }
     }
 };
 

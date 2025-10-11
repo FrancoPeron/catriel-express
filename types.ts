@@ -65,7 +65,7 @@ export interface UserProfile {
   email: string;
   displayName: string;
   photoURL: string;
-  role: 'Admin' | 'Empleado' | 'Desarrollador';
+  role: 'Admin' | 'Empleado';
   isBlocked?: boolean;
   isDeleted?: boolean;
 }

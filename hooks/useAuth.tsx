@@ -1,3 +1,4 @@
+
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import firebase from 'firebase/compat/app';
 import { auth, googleProvider } from '../firebase';
@@ -45,7 +46,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  const isAdmin = userProfile?.role === 'Admin' || userProfile?.role === 'Desarrollador';
+  const isAdmin = userProfile?.role === 'Admin';
   const value = { user, userProfile, setUserProfile, isAdmin, loading, login, logout };
 
   return (
