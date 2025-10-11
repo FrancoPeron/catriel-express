@@ -88,7 +88,7 @@ const DashboardPage: React.FC = () => {
   
   return (
     <div className="container mx-auto p-4 md:p-8">
-      <div className="bg-gray-50 p-6 rounded-2xl shadow-lg">
+      <div className="bg-gray-100 p-6 rounded-2xl shadow-lg">
         {/* Filters and Search */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
           <input

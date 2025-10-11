@@ -14,26 +14,45 @@ const SignaturePadComponent: React.FC<SignaturePadProps> = ({ onSave }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const signaturePadRef = useRef<any>(null);
 
-  useEffect(() => {
+  const resizeCanvas = useCallback(() => {
     if (canvasRef.current) {
-      // Adjust canvas size to fit container, crucial for signature quality
       const canvas = canvasRef.current;
       const ratio = Math.max(window.devicePixelRatio || 1, 1);
-      canvas.width = canvas.offsetWidth * ratio;
-      canvas.height = canvas.offsetHeight * ratio;
-      canvas.getContext("2d")?.scale(ratio, ratio);
-      
-      signaturePadRef.current = new window.SignaturePad(canvas, {
+      const { offsetWidth, offsetHeight } = canvas;
+
+      if (offsetWidth > 0 && offsetHeight > 0) {
+        canvas.width = offsetWidth * ratio;
+        canvas.height = offsetHeight * ratio;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.scale(ratio, ratio);
+        }
+        
+        if (signaturePadRef.current) {
+          signaturePadRef.current.clear();
+        }
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (canvasRef.current) {
+      signaturePadRef.current = new window.SignaturePad(canvasRef.current, {
         backgroundColor: 'rgb(255, 255, 255)'
       });
-    }
 
-    return () => {
-      if (signaturePadRef.current) {
-        signaturePadRef.current.off();
-      }
-    };
-  }, []);
+      const timer = setTimeout(resizeCanvas, 150);
+      window.addEventListener('resize', resizeCanvas);
+      
+      return () => {
+        clearTimeout(timer);
+        window.removeEventListener('resize', resizeCanvas);
+        if (signaturePadRef.current) {
+          signaturePadRef.current.off();
+        }
+      };
+    }
+  }, [resizeCanvas]);
   
   const handleClear = useCallback(() => {
     if (signaturePadRef.current) {

@@ -17,6 +17,9 @@ const FormField: React.FC<{ label: string; children: React.ReactNode }> = ({ lab
     </div>
 );
 
+const formatNumber = (num: number) => new Intl.NumberFormat('es-AR').format(num);
+const parseFormattedNumber = (str: string) => parseInt(str.replace(/\./g, ''), 10) || 0;
+
 const EncomiendaForm: React.FC<{
   isOpen: boolean;
   onClose: () => void;
@@ -43,6 +46,7 @@ const EncomiendaForm: React.FC<{
         estado: EstadoEnvio.EnCamino,
     });
     const [firmaEntrega, setFirmaEntrega] = useState<Firma | null>(null);
+    const [aclaracionFirma, setAclaracionFirma] = useState('');
     const [loading, setLoading] = useState(false);
 
     const steps = ['Remitente', 'Destinatario', 'Contenido', 'Pago', 'Firma'];
@@ -69,6 +73,7 @@ const EncomiendaForm: React.FC<{
                     estado: encomienda.estado,
                 });
                 setFirmaEntrega(encomienda.firmaEntrega || null);
+                setAclaracionFirma(encomienda.firmaEntrega?.aclaracion || '');
             } else {
                 setFormData({
                     destinatario: '',
@@ -88,50 +93,69 @@ const EncomiendaForm: React.FC<{
                     estado: EstadoEnvio.EnCamino,
                 });
                 setFirmaEntrega(null);
+                setAclaracionFirma('');
             }
         }
     }, [encomienda, isOpen]);
     
     useEffect(() => {
         if (formData.pagoEn === PagoEn.Destino) {
-            // When payment is at destination, the payment method is decided upon delivery.
-            // We disable the input, but reset the value to a sensible default.
             setFormData(prev => ({ ...prev, abonoEn: AbonoEn.Efectivo }));
         }
     }, [formData.pagoEn]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-        const { name, value, type } = e.target;
-        const isNumber = type === 'number';
-        setFormData(prev => ({
-            ...prev,
-            [name]: isNumber ? parseFloat(value) || 0 : value,
-        }));
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleNumberChange = (name: string, value: string) => {
+        const parsedValue = parseFormattedNumber(value);
+        setFormData(prev => ({ ...prev, [name]: parsedValue }));
     };
 
     const handleSaveFirma = (dataUrl: string) => {
-        if (!formData.remitente.trim()) {
-            alert('Por favor, ingrese el nombre del remitente antes de firmar.');
+        const aclaracion = aclaracionFirma.trim() || formData.remitente;
+        if (!aclaracion.trim()) {
+            alert('Por favor, ingrese el nombre del remitente o una aclaración para la firma.');
             return;
         }
         setFirmaEntrega({
             dataUrl,
-            aclaracion: formData.remitente,
+            aclaracion: aclaracion,
             fecha: new Date().toISOString()
         });
     };
 
     const handleSubmit = async () => {
-        if (!firmaEntrega) {
+        const requiredFields: Record<string, string> = {
+            remitente: 'Nombre del Remitente',
+            remitenteDomicilio: 'Domicilio del Remitente',
+            destinatario: 'Nombre del Destinatario',
+            domicilio: 'Domicilio del Destinatario',
+        };
+
+        for (const [field, label] of Object.entries(requiredFields)) {
+            if (!formData[field as keyof typeof formData]) {
+                alert(`El campo "${label}" es obligatorio.`);
+                return;
+            }
+        }
+        if (formData.precio <= 0) {
+            alert('El campo "Precio" es obligatorio y debe ser mayor que cero.');
+            return;
+        }
+        if (!formData.pagoEn) {
+            alert('Debe seleccionar una opción en "Pago en".');
+            return;
+        }
+        if (!firmaEntrega && !encomienda) {
             alert('Por favor, complete la firma del remitente antes de guardar.');
             return;
         }
-        setLoading(true);
 
-        const dataToSave = {
-            ...formData,
-            firmaEntrega: firmaEntrega || undefined,
-        };
+        setLoading(true);
+        const dataToSave = { ...formData, firmaEntrega: firmaEntrega || undefined };
 
         try {
             if (encomienda && encomienda.id) {
@@ -198,13 +222,13 @@ const EncomiendaForm: React.FC<{
                         <SectionTitle>Contenido y Observaciones</SectionTitle>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <FormField label="Dice Contener">
-                                <input name="diceContener" value={formData.diceContener} onChange={handleChange} required className={inputStyle} />
+                                <input name="diceContener" value={formData.diceContener} onChange={handleChange} className={inputStyle} />
                             </FormField>
                             <FormField label="Cantidad">
-                                <input name="cantidad" type="number" value={formData.cantidad} onChange={handleChange} required className={inputStyle} />
+                                <input name="cantidad" type="number" value={formData.cantidad} onChange={(e) => setFormData(p => ({...p, cantidad: parseInt(e.target.value) || 1}))} className={inputStyle} />
                             </FormField>
                             <FormField label="Valor Declarado ($)">
-                                <input name="valorDeclarado" type="number" value={formData.valorDeclarado} onChange={handleChange} className={inputStyle} />
+                                <input name="valorDeclarado" type="text" inputMode="numeric" value={formData.valorDeclarado > 0 ? formatNumber(formData.valorDeclarado) : ''} onChange={(e) => handleNumberChange('valorDeclarado', e.target.value)} placeholder="0" className={inputStyle} />
                             </FormField>
                         </div>
                          <FormField label="Observaciones">
@@ -240,10 +264,10 @@ const EncomiendaForm: React.FC<{
                                 </select>
                             </FormField>
                             <FormField label="Precio ($)">
-                                <input name="precio" type="number" value={formData.precio} onChange={handleChange} required className={inputStyle} />
+                                <input name="precio" type="text" inputMode="numeric" value={formData.precio > 0 ? formatNumber(formData.precio) : ''} onChange={(e) => handleNumberChange('precio', e.target.value)} required placeholder="0" className={inputStyle} />
                             </FormField>
                             <FormField label="Contrareembolso ($)">
-                                <input name="contrareembolso" type="number" value={formData.contrareembolso} onChange={handleChange} className={inputStyle} />
+                                <input name="contrareembolso" type="text" inputMode="numeric" value={formData.contrareembolso > 0 ? formatNumber(formData.contrareembolso) : ''} onChange={(e) => handleNumberChange('contrareembolso', e.target.value)} placeholder="0" className={inputStyle} />
                             </FormField>
                         </div>
                     </div>
@@ -253,17 +277,26 @@ const EncomiendaForm: React.FC<{
                      <div className="space-y-4">
                          <SectionTitle>Firma de Entrega (Remitente)</SectionTitle>
                          {firmaEntrega ? (
-                            <div className="text-center">
-                                <img src={firmaEntrega.dataUrl} alt="Firma guardada" className="mx-auto border rounded-md max-h-40" />
-                                <p className="text-sm text-gray-600 mt-2">Firmado por: {firmaEntrega.aclaracion}</p>
-                                <button type="button" onClick={() => setFirmaEntrega(null)} className="mt-2 text-sm text-primary-600 hover:underline">
+                            <div className="text-center space-y-4">
+                                <img src={firmaEntrega.dataUrl} alt="Firma guardada" className="mx-auto border rounded-md h-64 w-full object-contain bg-gray-50" />
+                                <p className="text-lg text-gray-700 mt-2">Firmado por: <span className="font-bold">{firmaEntrega.aclaracion}</span></p>
+                                <button type="button" onClick={() => setFirmaEntrega(null)} className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 text-base font-semibold rounded-lg transition-all duration-300 bg-primary-100 text-primary-700 hover:bg-primary-200">
                                     Firmar de nuevo
                                 </button>
                             </div>
                         ) : (
                             <>
-                                <p className="text-center text-gray-600 mb-4">
-                                    Firmando como: <span className="font-bold text-gray-800">{formData.remitente || "..."}</span>
+                                <FormField label="Aclaración de Firma (Opcional)">
+                                    <input 
+                                        type="text"
+                                        placeholder="Nombre de quien firma"
+                                        value={aclaracionFirma}
+                                        onChange={(e) => setAclaracionFirma(e.target.value)}
+                                        className={inputStyle}
+                                    />
+                                </FormField>
+                                <p className="text-center text-sm text-gray-600 my-2">
+                                    Si no ingresa una aclaración, se usará el nombre del remitente: <span className="font-bold text-gray-800">{formData.remitente || "..."}</span>
                                 </p>
                                 <SignaturePad onSave={handleSaveFirma} />
                             </>
@@ -308,7 +341,7 @@ const EncomiendaForm: React.FC<{
                 Siguiente
               </button>
           ) : (
-              <button type="button" onClick={handleSubmit} className="bg-green-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-green-600 disabled:opacity-50" disabled={loading || !firmaEntrega}>
+              <button type="button" onClick={handleSubmit} className="bg-green-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-green-600 disabled:opacity-50" disabled={loading || (!firmaEntrega && !encomienda) }>
                 {loading ? 'Guardando...' : 'Guardar Encomienda'}
               </button>
           )}
