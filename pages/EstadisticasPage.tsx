@@ -219,22 +219,34 @@ const EstadisticasPage: React.FC = () => {
     }, [encomiendas, startOfMonth]);
     
     const handleGenerarExcel = () => {
+        let start, end;
+        let fileName = '';
+
         if (!startDate || !endDate) {
-            alert("Por favor, seleccione ambas fechas.");
-            return;
+            // Default to last full month
+            const now = new Date();
+            const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0);
+            end = new Date(endOfLastMonth);
+            end.setHours(23, 59, 59, 999);
+
+            start = new Date(endOfLastMonth.getFullYear(), endOfLastMonth.getMonth(), 1);
+            start.setHours(0, 0, 0, 0);
+            
+            const monthName = start.toLocaleString('es-AR', { month: 'long' });
+            const year = start.getFullYear();
+            fileName = `Resumen_${monthName}_${year}.xlsx`;
+        } else {
+            const parseDateAsLocal = (dateString: string) => {
+                const [year, month, day] = dateString.split('-').map(Number);
+                return new Date(year, month - 1, day);
+            };
+            start = parseDateAsLocal(startDate);
+            start.setHours(0, 0, 0, 0);
+
+            end = parseDateAsLocal(endDate);
+            end.setHours(23, 59, 59, 999);
+            fileName = `Resumen_${startDate}_a_${endDate}.xlsx`;
         }
-
-        // Helper to parse YYYY-MM-DD to avoid timezone issues.
-        const parseDateAsLocal = (dateString: string) => {
-            const [year, month, day] = dateString.split('-').map(Number);
-            return new Date(year, month - 1, day);
-        };
-
-        const start = parseDateAsLocal(startDate);
-        start.setHours(0, 0, 0, 0);
-
-        const end = parseDateAsLocal(endDate);
-        end.setHours(23, 59, 59, 999);
 
         const dataToExport = encomiendas
             .filter(e => {
@@ -260,7 +272,7 @@ const EstadisticasPage: React.FC = () => {
             return;
         }
         
-        exportToExcel(dataToExport, `Resumen_${startDate}_a_${endDate}.xlsx`);
+        exportToExcel(dataToExport, fileName);
     };
 
     if (loading) return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
@@ -305,6 +317,9 @@ const EstadisticasPage: React.FC = () => {
                     <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"/>
                     <button onClick={handleGenerarExcel} className="bg-primary-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300">Generar Excel</button>
                 </div>
+                 <p className="text-sm text-gray-500 mt-3">
+                    Si no se seleccionan fechas, se exportará el resumen del último mes completo.
+                </p>
             </section>
             
             <UserManagementSection />

@@ -16,11 +16,12 @@ const DashboardPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterEstado, setFilterEstado] = useState<string>('');
   const [filterAbono, setFilterAbono] = useState<string>('');
+  const [filterUser, setFilterUser] = useState<string>('');
   const [currentPage, setCurrentPage] = useState(1);
 
   const fetchEncomiendas = useCallback(() => {
     setLoading(true);
-    // Limit load to 50 for better performance
+    // Limit load to 100 for better performance on dashboard
     getEncomiendas(100)
       .then(data => {
         setEncomiendas(data);
@@ -39,7 +40,16 @@ const DashboardPage: React.FC = () => {
   // Reset to first page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filterEstado, filterAbono]);
+  }, [searchTerm, filterEstado, filterAbono, filterUser]);
+
+  const userList = useMemo(() => {
+    const users = new Set<string>();
+    encomiendas.forEach(e => {
+        if (e.recibioUsuario) users.add(e.recibioUsuario);
+        if (e.entregoUsuario) users.add(e.entregoUsuario);
+    });
+    return Array.from(users).sort();
+  }, [encomiendas]);
 
 
   const handleOpenModal = (encomienda: Encomienda | null = null) => {
@@ -78,6 +88,7 @@ const DashboardPage: React.FC = () => {
       })
       .filter(e => filterEstado === '' || e.estado === filterEstado)
       .filter(e => filterAbono === '' || e.abonoEn === filterAbono)
+      .filter(e => filterUser === '' || e.recibioUsuario === filterUser || e.entregoUsuario === filterUser)
       .sort((a, b) => {
           const orderA = statusOrder[a.estado] ?? 99;
           const orderB = statusOrder[b.estado] ?? 99;
@@ -86,7 +97,7 @@ const DashboardPage: React.FC = () => {
           }
           return b.numeroComprobante - a.numeroComprobante;
       });
-  }, [encomiendas, searchTerm, filterEstado, filterAbono]);
+  }, [encomiendas, searchTerm, filterEstado, filterAbono, filterUser]);
 
   const pageCount = Math.ceil(filteredEncomiendas.length / ITEMS_PER_PAGE);
   const paginatedEncomiendas = useMemo(() => {
@@ -104,13 +115,13 @@ const DashboardPage: React.FC = () => {
     <div className="container mx-auto p-0 md:p-8">
       <div className="bg-white p-4 sm:p-6 rounded-none sm:rounded-2xl sm:shadow-lg">
         {/* Filters and Search */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
           <input
             type="text"
             placeholder="Buscar por N°, nombre, dirección..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors md:col-span-2"
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors sm:col-span-2 lg:col-span-2"
           />
           <select 
             value={filterEstado}
@@ -127,6 +138,14 @@ const DashboardPage: React.FC = () => {
           >
             <option value="">Todos los Abonos</option>
             {Object.values(AbonoEn).map(pago => <option key={pago} value={pago}>{pago}</option>)}
+          </select>
+          <select 
+            value={filterUser}
+            onChange={e => setFilterUser(e.target.value)}
+            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+          >
+            <option value="">Todos los Usuarios</option>
+            {userList.map(user => <option key={user} value={user}>{user}</option>)}
           </select>
         </div>
 
