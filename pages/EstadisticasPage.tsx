@@ -39,22 +39,35 @@ const EstadisticasPage: React.FC = () => {
             return fecha.getTime() === today.getTime();
         });
 
+        const hoyEfectivo = encomiendasHoy.filter(e => e.abonoEn === AbonoEn.Efectivo);
+        const hoyTransferencia = encomiendasHoy.filter(e => e.abonoEn === AbonoEn.Transferencia);
+        const hoyCC = encomiendasHoy.filter(e => e.abonoEn === AbonoEn.CuentaCorriente);
+
         return {
             total: encomiendasHoy.reduce((acc, curr) => acc + curr.precio, 0),
             cantidad: encomiendasHoy.length,
-            efectivo: encomiendasHoy.filter(e => e.abonoEn === AbonoEn.Efectivo).reduce((acc, curr) => acc + curr.precio, 0),
-            transferencia: encomiendasHoy.filter(e => e.abonoEn === AbonoEn.Transferencia).reduce((acc, curr) => acc + curr.precio, 0),
+            efectivo: hoyEfectivo.reduce((acc, curr) => acc + curr.precio, 0),
+            cantidadEfectivo: hoyEfectivo.length,
+            transferencia: hoyTransferencia.reduce((acc, curr) => acc + curr.precio, 0),
+            cantidadTransferencia: hoyTransferencia.length,
+            cuentaCorriente: hoyCC.reduce((acc, curr) => acc + curr.precio, 0),
+            cantidadCC: hoyCC.length,
         };
     }, [encomiendas, today]);
 
     const resumenMes = useMemo(() => {
         const encomiendasMes = encomiendas.filter(e => e.fechaCreacion.toDate() >= startOfMonth);
         
+        const mesEfectivo = encomiendasMes.filter(e => e.abonoEn === AbonoEn.Efectivo);
+        const mesTransferencia = encomiendasMes.filter(e => e.abonoEn === AbonoEn.Transferencia);
+        
         return {
             total: encomiendasMes.reduce((acc, curr) => acc + curr.precio, 0),
             cantidad: encomiendasMes.length,
-            efectivo: encomiendasMes.filter(e => e.abonoEn === AbonoEn.Efectivo).reduce((acc, curr) => acc + curr.precio, 0),
-            transferencia: encomiendasMes.filter(e => e.abonoEn === AbonoEn.Transferencia).reduce((acc, curr) => acc + curr.precio, 0),
+            efectivo: mesEfectivo.reduce((acc, curr) => acc + curr.precio, 0),
+            cantidadEfectivo: mesEfectivo.length,
+            transferencia: mesTransferencia.reduce((acc, curr) => acc + curr.precio, 0),
+            cantidadTransferencia: mesTransferencia.length,
         };
     }, [encomiendas, startOfMonth]);
 
@@ -118,7 +131,7 @@ const EstadisticasPage: React.FC = () => {
         <div className="bg-white p-6 rounded-xl shadow-md border-l-4 border-primary-400">
             <h3 className="text-lg font-semibold text-gray-500">{title}</h3>
             <p className="text-4xl font-bold text-gray-800 mt-2">{value}</p>
-            {detail && <p className="text-sm text-gray-400 mt-1">{detail}</p>}
+            {detail && <p className="text-md text-gray-500 mt-2">{detail}</p>}
         </div>
     );
 
@@ -127,17 +140,22 @@ const EstadisticasPage: React.FC = () => {
             <h1 className="text-4xl font-bold text-gray-800">Estadísticas</h1>
             
             <section>
-                <h2 className="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Rendimiento</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {/* Hoy */}
-                    <StatCard title="Ganado Hoy" value={`$${resumenHoy.total.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidad} encomiendas`} />
-                    <StatCard title="Efectivo Hoy" value={`$${resumenHoy.efectivo.toLocaleString('es-AR')}`} />
-                    <StatCard title="Transferencia Hoy" value={`$${resumenHoy.transferencia.toLocaleString('es-AR')}`} />
+                <h2 className="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Rendimiento de Hoy</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <StatCard title="Ganancias" value={`$${resumenHoy.total.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidad} encomiendas`} />
+                    <StatCard title="Efectivo" value={`$${resumenHoy.efectivo.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidadEfectivo} encomiendas`} />
+                    <StatCard title="Transferencia" value={`$${resumenHoy.transferencia.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidadTransferencia} encomiendas`} />
+                    <StatCard title="Cuenta Corriente" value={`$${resumenHoy.cuentaCorriente.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidadCC} encomiendas`} />
+                </div>
+            </section>
 
-                    {/* Mes */}
-                    <StatCard title="Ganado este Mes" value={`$${resumenMes.total.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidad} encomiendas`} />
-                    <StatCard title="Efectivo este Mes" value={`$${resumenMes.efectivo.toLocaleString('es-AR')}`} />
-                    <StatCard title="Transferencia este Mes" value={`$${resumenMes.transferencia.toLocaleString('es-AR')}`} />
+            <section>
+                <h2 className="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Rendimiento del Mes</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <StatCard title="Ganancias" value={`$${resumenMes.total.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidad} encomiendas`} />
+                    <StatCard title="Efectivo" value={`$${resumenMes.efectivo.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidadEfectivo} encomiendas`} />
+                    <StatCard title="Transferencia" value={`$${resumenMes.transferencia.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidadTransferencia} encomiendas`} />
+                    <StatCard title="Cuenta Corriente" value={`$${cuentasCorrientesMes.total.toLocaleString('es-AR')}`} detail={`${cuentasCorrientesMes.cantidad} encomiendas`} />
                 </div>
             </section>
 
