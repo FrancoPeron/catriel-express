@@ -115,7 +115,7 @@ const EstadisticasPage: React.FC = () => {
     if (loading) return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
 
     const StatCard = ({ title, value, detail }: { title: string, value: string | number, detail?: string }) => (
-        <div className="bg-white p-6 rounded-xl shadow-md transform hover:scale-105 transition-transform duration-300 border-l-4 border-primary-400">
+        <div className="bg-white p-6 rounded-xl shadow-md border-l-4 border-primary-400">
             <h3 className="text-lg font-semibold text-gray-500">{title}</h3>
             <p className="text-4xl font-bold text-gray-800 mt-2">{value}</p>
             {detail && <p className="text-sm text-gray-400 mt-1">{detail}</p>}
@@ -128,11 +128,16 @@ const EstadisticasPage: React.FC = () => {
             
             <section>
                 <h2 className="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Rendimiento</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {/* Hoy */}
                     <StatCard title="Ganado Hoy" value={`$${resumenHoy.total.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidad} encomiendas`} />
                     <StatCard title="Efectivo Hoy" value={`$${resumenHoy.efectivo.toLocaleString('es-AR')}`} />
+                    <StatCard title="Transferencia Hoy" value={`$${resumenHoy.transferencia.toLocaleString('es-AR')}`} />
+
+                    {/* Mes */}
                     <StatCard title="Ganado este Mes" value={`$${resumenMes.total.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidad} encomiendas`} />
                     <StatCard title="Efectivo este Mes" value={`$${resumenMes.efectivo.toLocaleString('es-AR')}`} />
+                    <StatCard title="Transferencia este Mes" value={`$${resumenMes.transferencia.toLocaleString('es-AR')}`} />
                 </div>
             </section>
 
