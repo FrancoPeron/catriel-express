@@ -1,8 +1,151 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { getEncomiendas } from '../services/encomiendaService';
-import { Encomienda, AbonoEn } from '../types';
+import { Encomienda, AbonoEn, UserProfile } from '../types';
 import Spinner from '../components/Spinner';
 import { exportToExcel } from '../services/excelService';
+import { useAuth } from '../hooks/useAuth';
+import { getAllUsers, updateUserRole, toggleUserBlockStatus, softDeleteUser } from '../services/userService';
+
+const UserManagementSection: React.FC = () => {
+    const { user: currentUser } = useAuth();
+    const [users, setUsers] = useState<UserProfile[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
+    const dropdownRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+    const fetchUsers = useCallback(() => {
+        setLoading(true);
+        getAllUsers()
+            .then(setUsers)
+            .catch(err => {
+                console.error("Error fetching users:", err);
+                alert("No se pudo cargar la lista de usuarios.");
+            })
+            .finally(() => setLoading(false));
+    }, []);
+
+    useEffect(() => {
+        fetchUsers();
+    }, [fetchUsers]);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (openDropdownId && dropdownRefs.current[openDropdownId] && !dropdownRefs.current[openDropdownId]!.contains(event.target as Node)) {
+                setOpenDropdownId(null);
+            }
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, [openDropdownId]);
+
+    const handleAction = async (action: () => Promise<void>, successMessage: string, errorMessage: string) => {
+        try {
+            await action();
+            // alert(successMessage); // Optional: uncomment for feedback
+            fetchUsers();
+        } catch (error) {
+            console.error(errorMessage, error);
+            alert(errorMessage);
+        } finally {
+            setOpenDropdownId(null);
+        }
+    };
+
+    const handleRoleChange = (uid: string, newRole: 'Admin' | 'Empleado') => {
+        if (window.confirm(`¿Seguro que quieres cambiar el rol de este usuario a ${newRole}?`)) {
+            handleAction(() => updateUserRole(uid, newRole), 'Rol actualizado', 'Error al cambiar el rol.');
+        } else {
+            setOpenDropdownId(null);
+        }
+    };
+
+    const handleBlockToggle = (uid: string, isBlocked: boolean) => {
+        const actionText = isBlocked ? 'desbloquear' : 'bloquear';
+        if (window.confirm(`¿Seguro que quieres ${actionText} a este usuario?`)) {
+            handleAction(() => toggleUserBlockStatus(uid, !isBlocked), `Usuario ${actionText}`, `Error al ${actionText} al usuario.`);
+        } else {
+            setOpenDropdownId(null);
+        }
+    };
+
+    const handleDeleteUser = (uid: string) => {
+        if (window.confirm("¿Seguro que quieres eliminar a este usuario? Esta acción no se puede deshacer.")) {
+            handleAction(() => softDeleteUser(uid), 'Usuario eliminado', 'Error al eliminar al usuario.');
+        } else {
+            setOpenDropdownId(null);
+        }
+    };
+
+    if (loading) {
+        return (
+            <section className="bg-white p-6 rounded-xl shadow-lg">
+                <h2 className="text-2xl font-semibold text-gray-700 mb-6">Gestión de Usuarios</h2>
+                <div className="flex justify-center items-center h-40">
+                    <Spinner />
+                </div>
+            </section>
+        );
+    }
+
+    return (
+        <section className="bg-white p-6 rounded-xl shadow-lg">
+            <h2 className="text-2xl font-semibold text-gray-700 mb-6">Gestión de Usuarios</h2>
+            <div className="space-y-4">
+                {users.map(user => {
+                    const isCurrentUser = user.uid === currentUser?.uid;
+                    return (
+                        <div key={user.uid} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border hover:bg-gray-100 transition-colors">
+                            <div className="flex items-center gap-4">
+                                <img src={user.photoURL || `https://ui-avatars.com/api/?name=${user.displayName}&background=fde68a&color=b45309`} alt={user.displayName} className="w-12 h-12 rounded-full object-cover" />
+                                <div>
+                                    <p className="font-bold text-gray-800">{user.displayName} {isCurrentUser && <span className="text-xs font-normal text-primary-600">(Tú)</span>}</p>
+                                    <p className="text-sm text-gray-500">{user.email}</p>
+                                    <span className={`mt-1 inline-block px-2 py-0.5 text-xs font-semibold rounded-full ${user.role === 'Admin' ? 'bg-primary-100 text-primary-800' : 'bg-gray-200 text-gray-800'}`}>
+                                        {user.role}
+                                    </span>
+                                    {user.isBlocked && (
+                                        <span className="ml-2 mt-1 inline-block px-2 py-0.5 text-xs font-semibold rounded-full bg-red-100 text-red-800">
+                                            Bloqueado
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                            
+                            {!isCurrentUser && (
+                                <div className="relative">
+                                    <button onClick={() => setOpenDropdownId(openDropdownId === user.uid ? null : user.uid)} className="p-2 text-gray-500 hover:text-gray-800 hover:bg-gray-200 rounded-full focus:outline-none focus:ring-2 focus:ring-primary-400">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
+                                        </svg>
+                                    </button>
+                                    {openDropdownId === user.uid && (
+                                        // FIX: Corrected the `ref` callback to ensure a void return type, resolving a TypeScript error.
+                                        <div ref={el => { dropdownRefs.current[user.uid] = el; }} className="origin-top-right absolute right-0 mt-2 w-56 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 z-10">
+                                            <div className="py-1" role="menu" aria-orientation="vertical">
+                                                {user.role === 'Empleado' ? (
+                                                    <a href="#" onClick={(e) => { e.preventDefault(); handleRoleChange(user.uid, 'Admin'); }} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" role="menuitem">Hacer Administrador</a>
+                                                ) : (
+                                                    <a href="#" onClick={(e) => { e.preventDefault(); handleRoleChange(user.uid, 'Empleado'); }} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" role="menuitem">Hacer Empleado</a>
+                                                )}
+                                                
+                                                <a href="#" onClick={(e) => { e.preventDefault(); handleBlockToggle(user.uid, !!user.isBlocked); }} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" role="menuitem">{user.isBlocked ? 'Desbloquear Usuario' : 'Bloquear Usuario'}</a>
+                                                
+                                                <div className="border-t my-1"></div>
+                                                
+                                                <a href="#" onClick={(e) => { e.preventDefault(); handleDeleteUser(user.uid); }} className="block px-4 py-2 text-sm text-red-600 font-semibold hover:bg-red-50" role="menuitem">Eliminar Usuario</a>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </section>
+    );
+};
+
 
 const EstadisticasPage: React.FC = () => {
     const [encomiendas, setEncomiendas] = useState<Encomienda[]>([]);
@@ -12,7 +155,8 @@ const EstadisticasPage: React.FC = () => {
 
     const fetchEncomiendas = useCallback(() => {
         setLoading(true);
-        getEncomiendas()
+        // Set limit to 0 to fetch all encomiendas for accurate stats
+        getEncomiendas(0)
             .then(data => {
                 setEncomiendas(data);
                 setLoading(false);
@@ -60,6 +204,7 @@ const EstadisticasPage: React.FC = () => {
         
         const mesEfectivo = encomiendasMes.filter(e => e.abonoEn === AbonoEn.Efectivo);
         const mesTransferencia = encomiendasMes.filter(e => e.abonoEn === AbonoEn.Transferencia);
+        const mesCC = encomiendasMes.filter(e => e.abonoEn === AbonoEn.CuentaCorriente);
         
         return {
             total: encomiendasMes.reduce((acc, curr) => acc + curr.precio, 0),
@@ -68,16 +213,8 @@ const EstadisticasPage: React.FC = () => {
             cantidadEfectivo: mesEfectivo.length,
             transferencia: mesTransferencia.reduce((acc, curr) => acc + curr.precio, 0),
             cantidadTransferencia: mesTransferencia.length,
-        };
-    }, [encomiendas, startOfMonth]);
-
-    const cuentasCorrientesMes = useMemo(() => {
-        const encomiendasCC = encomiendas.filter(e => e.fechaCreacion.toDate() >= startOfMonth && e.abonoEn === AbonoEn.CuentaCorriente);
-        
-        return {
-            total: encomiendasCC.reduce((acc, curr) => acc + curr.precio, 0),
-            cantidad: encomiendasCC.length,
-            encomiendas: encomiendasCC,
+            cuentaCorriente: mesCC.reduce((acc, curr) => acc + curr.precio, 0),
+            cantidadCC: mesCC.length,
         };
     }, [encomiendas, startOfMonth]);
     
@@ -87,8 +224,9 @@ const EstadisticasPage: React.FC = () => {
             return;
         }
         const start = new Date(startDate);
+        start.setHours(0, 0, 0, 0);
         const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999); // Include the whole end day
+        end.setHours(23, 59, 59, 999);
 
         const dataToExport = encomiendas
             .filter(e => {
@@ -109,21 +247,13 @@ const EstadisticasPage: React.FC = () => {
                 'Entregó': e.entregoUsuario || '',
             }));
         
+        if (dataToExport.length === 0) {
+            alert("No se encontraron encomiendas en el rango de fechas seleccionado.");
+            return;
+        }
+        
         exportToExcel(dataToExport, `Resumen_${startDate}_a_${endDate}.xlsx`);
     };
-
-    const handleGenerarExcelCC = () => {
-        const dataToExport = cuentasCorrientesMes.encomiendas.map(e => ({
-            'N°': e.numeroComprobante,
-            'Fecha': e.fechaCreacion.toDate().toLocaleDateString('es-AR'),
-            'Remitente': e.remitente,
-            'Destinatario': e.destinatario,
-            'Precio': e.precio,
-        }));
-        
-        exportToExcel(dataToExport, `Cuentas_Corrientes_Mes.xlsx`);
-    };
-
 
     if (loading) return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
 
@@ -155,7 +285,7 @@ const EstadisticasPage: React.FC = () => {
                     <StatCard title="Ganancias" value={`$${resumenMes.total.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidad} encomiendas`} />
                     <StatCard title="Efectivo" value={`$${resumenMes.efectivo.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidadEfectivo} encomiendas`} />
                     <StatCard title="Transferencia" value={`$${resumenMes.transferencia.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidadTransferencia} encomiendas`} />
-                    <StatCard title="Cuenta Corriente" value={`$${cuentasCorrientesMes.total.toLocaleString('es-AR')}`} detail={`${cuentasCorrientesMes.cantidad} encomiendas`} />
+                    <StatCard title="Cuenta Corriente" value={`$${resumenMes.cuentaCorriente.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidadCC} encomiendas`} />
                 </div>
             </section>
 
@@ -168,17 +298,9 @@ const EstadisticasPage: React.FC = () => {
                     <button onClick={handleGenerarExcel} className="bg-primary-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300">Generar Excel</button>
                 </div>
             </section>
+            
+            <UserManagementSection />
 
-            <section className="bg-white p-6 rounded-xl shadow-lg">
-                <h2 className="text-2xl font-semibold text-gray-700 mb-4">Cuentas Corrientes del Mes</h2>
-                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-                    <StatCard title="Total Adeudado" value={`$${cuentasCorrientesMes.total.toLocaleString('es-AR')}`} />
-                    <StatCard title="Encomiendas CC" value={cuentasCorrientesMes.cantidad} />
-                 </div>
-                 <button onClick={handleGenerarExcelCC} className="bg-primary-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300">
-                    Generar Lista de Cuentas Corrientes
-                 </button>
-            </section>
         </div>
     );
 };
