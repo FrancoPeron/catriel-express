@@ -25,19 +25,6 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
     };
   }, []);
 
-  const NavLink: React.FC<{ page: Page, children: React.ReactNode }> = ({ page, children }) => (
-    <button
-      onClick={() => setCurrentPage(page)}
-      className={`px-3 py-2 text-sm font-semibold rounded-md transition-colors ${
-        currentPage === page
-          ? 'bg-primary-100 text-primary-700'
-          : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
-      }`}
-    >
-      {children}
-    </button>
-  );
-
   return (
     <header className="bg-white shadow-sm sticky top-0 z-40">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
@@ -53,8 +40,28 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
                 </button>
             </div>
             <nav className="hidden md:flex items-center space-x-6 ml-10">
-              <NavLink page={Page.Dashboard}>Encomiendas</NavLink>
-              {isAdmin && <NavLink page={Page.Estadisticas}>Estadísticas</NavLink>}
+              <button
+                onClick={() => setCurrentPage(Page.Dashboard)}
+                className={`px-3 py-2 text-sm font-semibold rounded-md transition-colors ${
+                  currentPage === Page.Dashboard
+                    ? 'bg-primary-100 text-primary-700'
+                    : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
+                }`}
+              >
+                Encomiendas
+              </button>
+              {isAdmin && (
+                <button
+                  onClick={() => setCurrentPage(Page.Estadisticas)}
+                  className={`px-3 py-2 text-sm font-semibold rounded-md transition-colors ${
+                    currentPage === Page.Estadisticas
+                      ? 'bg-primary-100 text-primary-700'
+                      : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
+                  }`}
+                >
+                  Estadísticas
+                </button>
+              )}
             </nav>
           </div>
           
