@@ -29,13 +29,20 @@ const UserManagementSection: React.FC = () => {
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+            const target = event.target as HTMLElement;
+            // Prevent closing if a menu button was clicked; let the button's own onClick handle it.
+            if (target.closest('button[data-role="user-menu-button"]')) {
+                return;
+            }
+
+            if (openUserMenu && dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
                 setOpenUserMenu(null);
             }
         };
+
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
+    }, [openUserMenu]); // Add dependency to avoid stale closures
 
     const handleAction = async (action: () => Promise<void>) => {
         try {
@@ -87,7 +94,6 @@ const UserManagementSection: React.FC = () => {
         }
     };
 
-    // FIX: Correctly typed UserCard as a React.FC to resolve issues with the 'key' prop.
     const UserCard: React.FC<{ user: UserProfile }> = ({ user }) => (
          <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg w-full">
             <div className="flex items-center gap-3 text-left">
@@ -98,7 +104,12 @@ const UserManagementSection: React.FC = () => {
                 </div>
             </div>
             <div className="relative">
-                <button onClick={() => setOpenUserMenu(openUserMenu === user.uid ? null : user.uid)} className="p-2 rounded-full hover:bg-gray-200 transition-colors" disabled={actionLoading}>
+                <button
+                    data-role="user-menu-button"
+                    onClick={() => setOpenUserMenu(openUserMenu === user.uid ? null : user.uid)}
+                    className="p-2 rounded-full hover:bg-gray-200"
+                    disabled={actionLoading}
+                >
                     <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"></path></svg>
                 </button>
                 {openUserMenu === user.uid && (
@@ -259,7 +270,7 @@ const EstadisticasPage: React.FC = () => {
     if (loading) return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
 
     const StatCard = ({ title, value, detail }: { title: string, value: string | number, detail?: string }) => (
-        <div className="bg-white p-6 rounded-xl shadow-md transition-all duration-300 hover:shadow-xl hover:-translate-y-1 border-l-4 border-primary-400">
+        <div className="bg-white p-6 rounded-xl shadow-md transition-transform duration-300 will-change-transform hover:shadow-xl hover:-translate-y-1 border-l-4 border-primary-400">
             <h3 className="text-lg font-semibold text-gray-500">{title}</h3>
             <p className="text-4xl font-bold text-gray-800 mt-2">{value}</p>
             {detail && <p className="text-md text-gray-500 mt-2">{detail}</p>}
