@@ -223,9 +223,17 @@ const EstadisticasPage: React.FC = () => {
             alert("Por favor, seleccione ambas fechas.");
             return;
         }
-        const start = new Date(startDate);
+
+        // Helper to parse YYYY-MM-DD to avoid timezone issues.
+        const parseDateAsLocal = (dateString: string) => {
+            const [year, month, day] = dateString.split('-').map(Number);
+            return new Date(year, month - 1, day);
+        };
+
+        const start = parseDateAsLocal(startDate);
         start.setHours(0, 0, 0, 0);
-        const end = new Date(endDate);
+
+        const end = parseDateAsLocal(endDate);
         end.setHours(23, 59, 59, 999);
 
         const dataToExport = encomiendas

@@ -54,6 +54,11 @@ export const exportToExcel = (data: any[], fileName: string): void => {
     }));
     worksheet['!cols'] = colWidths;
     
+    // 4. Add autofilter for dynamic table functionality
+    if (worksheet['!ref']) {
+        worksheet['!autofilter'] = { ref: worksheet['!ref'] };
+    }
+
     // --- End Styling ---
 
     const workbook = { Sheets: { 'Resumen': worksheet }, SheetNames: ['Resumen'] };
