@@ -270,7 +270,7 @@ const EstadisticasPage: React.FC = () => {
     if (loading) return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
 
     const StatCard = ({ title, value, detail }: { title: string, value: string | number, detail?: string }) => (
-        <div className="bg-white p-6 rounded-xl shadow-md transition-[transform,box-shadow] duration-300 ease-in-out will-change-[transform,box-shadow] hover:shadow-xl hover:-translate-y-1 border-l-4 border-primary-400 transform-gpu">
+        <div className="bg-white p-6 rounded-xl shadow-md transition-[transform,box-shadow] duration-300 ease-in-out will-change-[transform,box-shadow] hover:shadow-xl hover:scale-[1.02] border-l-4 border-primary-400 transform-gpu">
             <h3 className="text-lg font-semibold text-gray-500">{title}</h3>
             <p className="text-4xl font-bold text-gray-800 mt-2">{value}</p>
             {detail && <p className="text-md text-gray-500 mt-2">{detail}</p>}
