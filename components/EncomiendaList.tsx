@@ -15,7 +15,7 @@ const InfoField = ({ label, value }: { label: string, value: ReactNode }) => (
 );
 
 const ActionButton = ({ onClick, children, text, className, disabled, title }: { onClick: () => void | Promise<void>; children?: ReactNode; text: string; className?: string; disabled?: boolean; title: string }) => (
-  <button onClick={onClick} disabled={disabled} title={title} className={`w-full md:w-auto flex items-center justify-center gap-2 px-4 py-3 text-base font-semibold rounded-lg hover:brightness-95 active:brightness-90 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}>
+  <button onClick={onClick} disabled={disabled} title={title} className={`w-full md:w-auto flex items-center justify-center gap-2 px-4 py-3 text-base font-semibold rounded-lg hover:brightness-95 active:brightness-90 disabled:opacity-50 disabled:cursor-not-allowed transition-none ${className}`}>
       {children}
       <span>{text}</span>
   </button>
@@ -153,11 +153,10 @@ const EncomiendaList: React.FC<{
         {encomiendas.map((encomienda) => {
             const isExpanded = expandedId === encomienda.id;
             return (
-              <div 
-                key={encomienda.id} 
+              <div
+                key={encomienda.id}
                 ref={el => { if(encomienda.id) itemRefs.current[encomienda.id] = el }}
-                className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-200"
-                style={{ willChange: 'box-shadow' }}
+                className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 border border-gray-200 transform-gpu hover:-translate-y-px will-change-[transform,box-shadow]"
               >
                 <div 
                     className="flex flex-col sm:flex-row justify-between items-start sm:items-center cursor-pointer p-5"

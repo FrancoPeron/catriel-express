@@ -28,7 +28,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
   const NavLink: React.FC<{ page: Page, children: React.ReactNode }> = ({ page, children }) => (
     <button
       onClick={() => setCurrentPage(page)}
-      className={`px-3 py-2 text-sm font-semibold rounded-md ${
+      className={`px-3 py-2 text-sm font-semibold rounded-md transition-none ${
         currentPage === page
           ? 'bg-primary-100 text-primary-700'
           : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
