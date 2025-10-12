@@ -8,7 +8,7 @@ interface NavbarProps {
 }
 
 const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
-  const { user, logout, isAdmin } = useAuth();
+  const { user, logout, isAdmin, userProfile } = useAuth();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -103,7 +103,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
                     <button
                         type="button"
                         onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                        className="flex text-sm bg-gray-100 rounded-full focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500"
+                        className="flex items-center text-sm bg-gray-100 rounded-full focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500"
                         id="user-menu-button"
                         aria-expanded={isDropdownOpen}
                         aria-haspopup="true"
@@ -114,15 +114,27 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
                             src={user?.photoURL || `https://ui-avatars.com/api/?name=${user?.displayName}&background=fcd34d&color=1e293b`}
                             alt="User avatar"
                         />
+                         <div className="hidden md:flex flex-col items-start ml-2 mr-3">
+                            <span className="text-sm font-semibold text-gray-800">{userProfile?.displayName}</span>
+                            <span className="text-xs text-gray-500">{userProfile?.role}</span>
+                        </div>
                     </button>
                 </div>
                 {isDropdownOpen && (
                     <div
-                        className="origin-top-right absolute right-0 mt-2 w-48 rounded-md shadow-lg py-1 bg-white ring-1 ring-black ring-opacity-5 focus:outline-none z-50"
+                        className="origin-top-right absolute right-0 mt-2 w-56 rounded-md shadow-lg py-1 bg-white ring-1 ring-black ring-opacity-5 focus:outline-none z-50"
                         role="menu"
                         aria-orientation="vertical"
                         aria-labelledby="user-menu-button"
                     >
+                        <div className="px-4 py-3 border-b border-gray-200">
+                          <p className="text-sm font-semibold text-gray-900">
+                            {userProfile?.displayName}
+                          </p>
+                          <p className="text-sm text-gray-500 truncate">
+                            {userProfile?.email}
+                          </p>
+                        </div>
                         {isAdmin && (
                             <a
                                 href="#"
@@ -131,7 +143,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
                                     setCurrentPage(Page.Estadisticas);
                                     setIsDropdownOpen(false);
                                 }}
-                                className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                className="block px-4 py-2 text-sm font-bold text-gray-700 hover:bg-gray-100"
                                 role="menuitem"
                             >
                                 Estadísticas
@@ -144,7 +156,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
                                 logout();
                                 setIsDropdownOpen(false);
                             }}
-                            className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                            className="block px-4 py-2 text-sm font-bold text-red-600 hover:bg-red-50"
                             role="menuitem"
                         >
                             Salir

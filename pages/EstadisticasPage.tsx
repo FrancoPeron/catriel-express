@@ -106,9 +106,6 @@ const UserManagementSection: React.FC = () => {
                         <button onClick={() => handleAction(() => updateUserRole(user.uid, user.role === 'Admin' ? 'Empleado' : 'Admin'))} className="w-full text-left block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                             {user.role === 'Admin' ? 'Quitar Admin' : 'Hacer Admin'}
                         </button>
-                         <button onClick={() => handleAction(() => toggleUserBlockStatus(user.uid, !user.isBlocked))} className="w-full text-left block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
-                            {user.isBlocked ? 'Desbloquear' : 'Bloquear'}
-                        </button>
                         <button onClick={() => handleGenerateUserExcel(user)} className="w-full text-left block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                             Descargar Excel (último año)
                         </button>

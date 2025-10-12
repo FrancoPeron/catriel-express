@@ -36,6 +36,21 @@ const EncomiendaList: React.FC<{
   const [abonoDestino, setAbonoDestino] = useState<AbonoEn>(AbonoEn.Efectivo);
   const [aclaracion, setAclaracion] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const itemRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    if (expandedId && itemRefs.current[expandedId]) {
+      // The timeout should match the transition duration in the CSS
+      const timer = setTimeout(() => {
+        itemRefs.current[expandedId]?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'nearest',
+        });
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [expandedId]);
+
 
   const handleDelete = async (id: string) => {
     if (window.confirm('¿Estás seguro de que quieres eliminar esta encomienda?')) {
@@ -139,7 +154,10 @@ const EncomiendaList: React.FC<{
         {encomiendas.map((encomienda) => {
             const isExpanded = expandedId === encomienda.id;
             return (
-              <div key={encomienda.id} className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-200">
+              <div 
+                key={encomienda.id} 
+                ref={el => { if(encomienda.id) itemRefs.current[encomienda.id] = el }}
+                className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-200">
                 <div 
                     className="flex flex-col sm:flex-row justify-between items-start sm:items-center cursor-pointer p-5"
                     onClick={() => setExpandedId(isExpanded ? null : encomienda.id!)}
