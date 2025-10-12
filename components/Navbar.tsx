@@ -26,12 +26,8 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
   }, []);
 
   const NavLink: React.FC<{ page: Page, children: React.ReactNode }> = ({ page, children }) => (
-    <a
-      href="#"
-      onClick={(e) => {
-          e.preventDefault();
-          setCurrentPage(page);
-      }}
+    <button
+      onClick={() => setCurrentPage(page)}
       className={`px-3 py-2 text-sm font-semibold rounded-md transition-colors ${
         currentPage === page
           ? 'bg-primary-100 text-primary-700'
@@ -39,7 +35,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
       }`}
     >
       {children}
-    </a>
+    </button>
   );
 
   return (
