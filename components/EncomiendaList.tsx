@@ -156,7 +156,7 @@ const EncomiendaList: React.FC<{
               <div
                 key={encomienda.id}
                 ref={el => { if(encomienda.id) itemRefs.current[encomienda.id] = el }}
-                className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 border border-gray-200 transform-gpu hover:-translate-y-px will-change-[transform,box-shadow]"
+                className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-[transform,box-shadow] duration-300 ease-in-out border border-gray-200 transform-gpu hover:-translate-y-1 will-change-[transform,box-shadow]"
               >
                 <div 
                     className="flex flex-col sm:flex-row justify-between items-start sm:items-center cursor-pointer p-5"
