@@ -11,7 +11,7 @@ const LoginPage: React.FC = () => {
   return (
     <div className="flex items-center justify-center min-h-screen bg-slate-100">
       <div className="p-8 bg-white rounded-xl shadow-xl hover:shadow-2xl max-w-sm w-full text-center transition-[transform,box-shadow] duration-300 ease-in-out will-change-[transform,box-shadow] hover:-translate-y-1 transform-gpu">
-        <img src="/public/Logo.svg" alt="Catriel Express" className="mx-auto h-24 w-auto mb-6" />
+        <img src="/Logo.svg" alt="Catriel Express" className="mx-auto h-24 w-auto mb-6" />
         <h1 className="text-3xl font-bold text-gray-800 mb-2">Bienvenido a Catriel Express</h1>
         <p className="text-gray-500 mb-8">Inicia sesión para continuar</p>
         <button

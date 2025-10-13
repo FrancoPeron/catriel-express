@@ -14,7 +14,7 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
     try {
         const { PDFDocument, rgb } = PDFLib;
 
-        const templateUrl = '/public/Comprobante.pdf';
+        const templateUrl = '/Comprobante.pdf';
         const response = await fetch(templateUrl);
         if (!response.ok) {
             throw new Error(`Error al cargar la plantilla PDF: ${response.status} ${response.statusText}. Verifique que el archivo exista en la ruta correcta: ${templateUrl}`);
@@ -74,16 +74,16 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
             const { dataUrl, aclaracion } = encomienda.firmaEntrega;
             const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));
             const pngImage = await pdfDoc.embedPng(pngImageBytes);
-            page.drawImage(pngImage, { x: 70, y: 138 + ySignatureOffset, width: 170, height: 85 });
-            page.drawText(aclaracion, { x: 230, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
+            page.drawImage(pngImage, { x: 40, y: 138 + ySignatureOffset, width: 170, height: 85 });
+            page.drawText(aclaracion, { x: 200, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
         }
 
         if (encomienda.firmaRecibo) {
             const { dataUrl, aclaracion } = encomienda.firmaRecibo;
             const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));
             const pngImage = await pdfDoc.embedPng(pngImageBytes);
-            page.drawImage(pngImage, { x: 345, y: 138 + ySignatureOffset, width: 170, height: 85 });
-            page.drawText(aclaracion, { x: 505, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
+            page.drawImage(pngImage, { x: 315, y: 138 + ySignatureOffset, width: 170, height: 85 });
+            page.drawText(aclaracion, { x: 475, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
         }
 
         const pdfBytes = await pdfDoc.save();
