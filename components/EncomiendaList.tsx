@@ -113,11 +113,26 @@ const EncomiendaList: React.FC<{
     };
     
     try {
-        await updateEncomiendaFirma(currentEncomienda.id, newFirma, 'recibo');
-        await updateEncomiendaStatus(currentEncomienda.id, EstadoEnvio.Entregado, user?.displayName || user?.email || 'Desconocido');
+        const encomiendaId = currentEncomienda.id;
+        await updateEncomiendaFirma(encomiendaId, newFirma, 'recibo');
+        const entregoUser = user?.displayName || user?.email || 'Desconocido';
+        await updateEncomiendaStatus(encomiendaId, EstadoEnvio.Entregado, entregoUser);
         
-        alert('Entrega confirmada y firma guardada con éxito');
         setIsFirmaModalOpen(false);
+
+        const updatedEncomiendaForPdf: Encomienda = {
+            ...currentEncomienda,
+            firmaRecibo: newFirma,
+            estado: EstadoEnvio.Entregado,
+            entregoUsuario: entregoUser,
+        };
+        
+        if (window.confirm('Entrega confirmada y firma guardada con éxito. ¿Desea descargar el comprobante ahora?')) {
+            await generatePdfFromTemplate(updatedEncomiendaForPdf);
+        } else {
+            alert('Entrega confirmada y firma guardada con éxito.');
+        }
+
         onUpdateSuccess();
     } catch(error) {
         console.error("Error confirming delivery: ", error);
@@ -256,7 +271,7 @@ const EncomiendaList: React.FC<{
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
                                         </ActionButton>
                                     )}
-                                    <ActionButton onClick={() => handleGeneratePDF(encomienda)} text="PDF" className="bg-gray-100 text-gray-800" title="Descargar PDF">
+                                    <ActionButton onClick={() => handleGeneratePDF(encomienda)} text="Comprobante" className="bg-gray-100 text-gray-800" title="Descargar Comprobante">
                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                                     </ActionButton>
                                 </div>

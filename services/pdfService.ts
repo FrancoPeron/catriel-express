@@ -75,7 +75,7 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
             const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));
             const pngImage = await pdfDoc.embedPng(pngImageBytes);
             page.drawImage(pngImage, { x: 40, y: 138 + ySignatureOffset, width: 170, height: 85 });
-            page.drawText(aclaracion, { x: 200, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
+            page.drawText(aclaracion, { x: 195, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
         }
 
         if (encomienda.firmaRecibo) {
@@ -83,7 +83,7 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
             const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));
             const pngImage = await pdfDoc.embedPng(pngImageBytes);
             page.drawImage(pngImage, { x: 315, y: 138 + ySignatureOffset, width: 170, height: 85 });
-            page.drawText(aclaracion, { x: 475, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
+            page.drawText(aclaracion, { x: 470, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
         }
 
         const pdfBytes = await pdfDoc.save();

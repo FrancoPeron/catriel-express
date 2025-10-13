@@ -3,8 +3,11 @@ const urlsToCache = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/Logo.ico',
-  '/Logo.svg',
+  '/logo-icon.ico',
+  '/logo.svg',
+  '/logo-login.svg',
+  '/logo-icon-pwa.ico',
+  '/Comprobante.pdf',
   // CDN Assets - Caching these makes the app shell load offline
   'https://cdn.tailwindcss.com',
   'https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js',
