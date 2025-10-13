@@ -14,7 +14,7 @@ const InfoField = ({ label, value }: { label: string, value: ReactNode }) => (
   </div>
 );
 
-const ActionButton = ({ onClick, children, text, className, disabled, title }: { onClick: () => void | Promise<void>; children?: ReactNode; text: string; className?: string; disabled?: boolean; title: string }) => (
+const ActionButton = ({ onClick, children, text, className, disabled, title }: { onClick: () => void | Promise<void>; children?: ReactNode; text: string; className?: string; disabled?: boolean; title?: string }) => (
   <button onClick={onClick} disabled={disabled} title={title} className={`w-full md:w-auto flex items-center justify-center gap-2 px-4 py-3 text-base font-semibold rounded-lg hover:brightness-95 active:brightness-90 disabled:opacity-50 disabled:cursor-not-allowed transition-none ${className}`}>
       {children}
       <span>{text}</span>
@@ -43,7 +43,7 @@ const EncomiendaList: React.FC<{
       const timer = setTimeout(() => {
         itemRefs.current[expandedId]?.scrollIntoView({
           behavior: 'smooth',
-          block: 'nearest',
+          block: 'start',
         });
       }, 500);
       return () => clearTimeout(timer);
@@ -101,14 +101,16 @@ const EncomiendaList: React.FC<{
 
   const handleSaveFirmaRecibo = async (dataUrl: string) => {
     if (!currentEncomienda || !currentEncomienda.id) return;
-    if (!aclaracion.trim()) {
-        alert('Por favor, ingrese una aclaración para la firma.');
+    
+    const finalAclaracion = aclaracion.trim() || currentEncomienda.destinatario;
+    if (!finalAclaracion.trim()) {
+        alert('No se pudo determinar el firmante. Asegúrese de que la encomienda tenga un destinatario.');
         return;
     }
 
     const newFirma: Firma = {
         dataUrl,
-        aclaracion,
+        aclaracion: finalAclaracion,
         fecha: new Date().toISOString()
     };
     
@@ -129,6 +131,7 @@ const EncomiendaList: React.FC<{
         
         if (window.confirm('Entrega confirmada y firma guardada con éxito. ¿Desea descargar el comprobante ahora?')) {
             await generatePdfFromTemplate(updatedEncomiendaForPdf);
+            alert('Se ha iniciado la descarga del comprobante. Revise sus notificaciones o carpeta de descargas.');
         } else {
             alert('Entrega confirmada y firma guardada con éxito.');
         }
@@ -142,6 +145,7 @@ const EncomiendaList: React.FC<{
   
   const handleGeneratePDF = async (encomienda: Encomienda) => {
       await generatePdfFromTemplate(encomienda);
+      alert('Se ha iniciado la descarga del comprobante. Revise sus notificaciones o carpeta de descargas.');
   };
 
   if (encomiendas.length === 0) {
@@ -171,7 +175,7 @@ const EncomiendaList: React.FC<{
               <div
                 key={encomienda.id}
                 ref={el => { if(encomienda.id) itemRefs.current[encomienda.id] = el }}
-                className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-[transform,box-shadow] duration-300 ease-in-out border border-gray-200 transform-gpu hover:-translate-y-1 will-change-[transform,box-shadow]"
+                className="scroll-mt-20 bg-white rounded-xl shadow-sm hover:shadow-lg transition-[transform,box-shadow] duration-300 ease-in-out border border-gray-200 transform-gpu hover:-translate-y-1 will-change-[transform,box-shadow]"
               >
                 <div 
                     className="flex flex-col sm:flex-row justify-between items-start sm:items-center cursor-pointer p-5"
@@ -314,11 +318,10 @@ const EncomiendaList: React.FC<{
           <div className="p-4">
               <input 
                 type="text"
-                placeholder="Aclaración (Nombre de quien firma)"
+                placeholder="Aclaración (o se usará nombre de destinatario)"
                 value={aclaracion}
                 onChange={(e) => setAclaracion(e.target.value)}
                 className="w-full p-2 border border-gray-300 rounded-md mb-4 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                required
               />
               <SignaturePad onSave={handleSaveFirmaRecibo} />
           </div>

@@ -82,4 +82,4 @@ const SignaturePadComponent: React.FC<SignaturePadProps> = ({ onSave }) => {
   );
 };
 
-export default SignaturePadComponent;
+export default React.memo(SignaturePadComponent);

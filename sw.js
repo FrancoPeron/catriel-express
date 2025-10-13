@@ -69,6 +69,9 @@ self.addEventListener('fetch', event => {
     if (event.request.url.includes('firestore.googleapis.com') || event.request.url.includes('google.com/recaptcha') || event.request.url.includes('googleapis.com/identitytoolkit')) {
         return;
     }
+    if()){
+      al
+    }
     
     event.respondWith(
         caches.match(event.request)

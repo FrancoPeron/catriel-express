@@ -38,8 +38,6 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
           destinatario: { x: 393, y: 572 },
           remitenteDomicilio: { x: 142, y: 531 },
           domicilio: { x: 408, y: 531 },
-          remitenteTelefono: { x: 142, y: 508 },
-          destinatarioTelefono: { x: 408, y: 508 },
           diceContener: { x: 160, y: 490 },
           cantidad: { x: 400, y: 490 },
           valorDeclarado: { x: 179, y: 449 },

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Encomienda, EstadoEnvio, AbonoEn, PagoEn, Firma } from '../types';
 import Modal from './Modal';
 import { addEncomienda, updateEncomienda } from '../services/encomiendaService';
@@ -114,10 +114,11 @@ const EncomiendaForm: React.FC<{
         setFormData(prev => ({ ...prev, [name]: parsedValue }));
     };
 
-    const handleSaveFirma = (dataUrl: string) => {
+    const handleSaveFirma = useCallback((dataUrl: string) => {
         const aclaracion = aclaracionFirma.trim() || formData.remitente;
-        if (!aclaracion.trim()) {
-            alert('Por favor, ingrese el nombre del remitente o una aclaración para la firma.');
+        if (!formData.remitente) {
+            alert('Por favor, complete el nombre del remitente en el primer paso antes de firmar.');
+            setCurrentStep(0);
             return;
         }
         setFirmaEntrega({
@@ -125,7 +126,7 @@ const EncomiendaForm: React.FC<{
             aclaracion: aclaracion,
             fecha: new Date().toISOString()
         });
-    };
+    }, [aclaracionFirma, formData.remitente]);
 
     const handleSubmit = async () => {
         const requiredFields: Record<string, string> = {
