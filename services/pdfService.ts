@@ -14,7 +14,7 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
     try {
         const { PDFDocument, rgb } = PDFLib;
 
-        const templateUrl = '/Comprobante.pdf';
+        const templateUrl = '/public/Comprobante.pdf';
         const response = await fetch(templateUrl);
         if (!response.ok) {
             throw new Error(`Error al cargar la plantilla PDF: ${response.status} ${response.statusText}. Verifique que el archivo exista en la ruta correcta: ${templateUrl}`);

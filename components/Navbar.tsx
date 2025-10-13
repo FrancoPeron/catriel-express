@@ -32,7 +32,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
           <div className="flex items-center">
             <div className="flex-shrink-0">
                 <button onClick={() => setCurrentPage(Page.Dashboard)} className="focus:outline-none flex items-center justify-center" style={{height: '55px', width: '130px'}}>
-                    <img src="/Logo.svg" alt="Catriel Express" className="h-full w-full object-contain" onError={(e) => {
+                    <img src="/public/Logo.svg" alt="Catriel Express" className="h-full w-full object-contain" onError={(e) => {
                         const target = e.target as HTMLImageElement;
                         target.onerror = null; // prevent looping
                         target.style.visibility = 'hidden';
