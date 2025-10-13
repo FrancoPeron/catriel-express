@@ -10,7 +10,7 @@ const formatCurrency = (amount: number | undefined | null) => {
     return amount.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<void> => {
+export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<File | null> => {
     try {
         const { PDFDocument, rgb } = PDFLib;
 
@@ -86,16 +86,12 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<v
 
         const pdfBytes = await pdfDoc.save();
         const blob = new Blob([pdfBytes], { type: "application/pdf" });
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = `Comprobante_${encomienda.numeroComprobante}.pdf`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(link.href);
+        const fileName = `Comprobante_${encomienda.numeroComprobante}.pdf`;
+        return new File([blob], fileName, { type: "application/pdf" });
 
     } catch (error) {
         console.error("Error al generar el PDF desde la plantilla:", error);
         alert("No se pudo generar el comprobante. Revise la consola del navegador (F12) para más detalles sobre el error.");
+        return null;
     }
 };

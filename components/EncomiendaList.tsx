@@ -41,10 +41,17 @@ const EncomiendaList: React.FC<{
     if (expandedId && itemRefs.current[expandedId]) {
       // The timeout should match the transition duration in the CSS
       const timer = setTimeout(() => {
-        itemRefs.current[expandedId]?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        });
+        const element = itemRefs.current[expandedId];
+        if (element) {
+            const elementRect = element.getBoundingClientRect();
+            const absoluteElementTop = elementRect.top + window.pageYOffset;
+            const top = absoluteElementTop - 80; // 80px for navbar height + margin
+            
+            window.scrollTo({
+                top: top,
+                behavior: 'smooth'
+            });
+        }
       }, 500);
       return () => clearTimeout(timer);
     }
@@ -76,9 +83,8 @@ const EncomiendaList: React.FC<{
   
   const handleConfirmDeliveryClick = (encomienda: Encomienda) => {
     setCurrentEncomienda(encomienda);
-    setAclaracion('');
+    setAclaracion(encomienda.destinatario || '');
     if (encomienda.pagoEn === PagoEn.Origen) {
-        alert('Esta encomienda ya fue abonada en origen. Se procederá a la firma.');
         setIsFirmaModalOpen(true);
     } else {
         setAbonoDestino(AbonoEn.Efectivo); // Reset default
@@ -103,8 +109,8 @@ const EncomiendaList: React.FC<{
     if (!currentEncomienda || !currentEncomienda.id) return;
     
     const finalAclaracion = aclaracion.trim() || currentEncomienda.destinatario;
-    if (!finalAclaracion.trim()) {
-        alert('No se pudo determinar el firmante. Asegúrese de que la encomienda tenga un destinatario.');
+    if (!finalAclaracion) {
+        alert('La aclaración de la firma es obligatoria.');
         return;
     }
 
@@ -124,16 +130,16 @@ const EncomiendaList: React.FC<{
 
         const updatedEncomiendaForPdf: Encomienda = {
             ...currentEncomienda,
+            abonoEn: currentEncomienda.pagoEn === PagoEn.Destino ? abonoDestino : currentEncomienda.abonoEn,
             firmaRecibo: newFirma,
             estado: EstadoEnvio.Entregado,
             entregoUsuario: entregoUser,
         };
         
-        if (window.confirm('Entrega confirmada y firma guardada con éxito. ¿Desea descargar el comprobante ahora?')) {
-            await generatePdfFromTemplate(updatedEncomiendaForPdf);
-            alert('Se ha iniciado la descarga del comprobante. Revise sus notificaciones o carpeta de descargas.');
-        } else {
-            alert('Entrega confirmada y firma guardada con éxito.');
+        alert('Entrega confirmada y firma guardada con éxito.');
+        
+        if (window.confirm('¿Desea compartir o descargar el comprobante ahora?')) {
+            await handleShareOrDownloadPdf(updatedEncomiendaForPdf);
         }
 
         onUpdateSuccess();
@@ -143,9 +149,39 @@ const EncomiendaList: React.FC<{
     }
   };
   
-  const handleGeneratePDF = async (encomienda: Encomienda) => {
-      await generatePdfFromTemplate(encomienda);
-      alert('Se ha iniciado la descarga del comprobante. Revise sus notificaciones o carpeta de descargas.');
+  const handleShareOrDownloadPdf = async (encomienda: Encomienda) => {
+    try {
+        const pdfFile = await generatePdfFromTemplate(encomienda);
+        if (!pdfFile) return;
+
+        const shareData = {
+            files: [pdfFile],
+            title: `Comprobante N° ${encomienda.numeroComprobante}`,
+            text: `Comprobante de la encomienda para ${encomienda.destinatario}.`,
+        };
+
+        // Check if Web Share API is supported and can share files
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+            await navigator.share(shareData);
+        } else {
+            // Fallback for desktop or unsupported browsers
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(pdfFile);
+            link.download = pdfFile.name;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
+            alert('Se ha iniciado la descarga del comprobante. Revise sus notificaciones o carpeta de descargas.');
+        }
+    } catch (error: any) {
+        // The share action can be cancelled by the user, which throws an AbortError.
+        // We don't want to show an error message for that.
+        if (error.name !== 'AbortError') {
+            console.error('Error al compartir o descargar el PDF:', error);
+            alert('No se pudo compartir o descargar el comprobante.');
+        }
+    }
   };
 
   if (encomiendas.length === 0) {
@@ -275,8 +311,10 @@ const EncomiendaList: React.FC<{
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
                                         </ActionButton>
                                     )}
-                                    <ActionButton onClick={() => handleGeneratePDF(encomienda)} text="Comprobante" className="bg-gray-100 text-gray-800" title="Descargar Comprobante">
-                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                    <ActionButton onClick={() => handleShareOrDownloadPdf(encomienda)} text="Comprobante" className="bg-gray-100 text-gray-800" title="Compartir o Descargar Comprobante">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                          <path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" />
+                                        </svg>
                                     </ActionButton>
                                 </div>
                                 <div className="w-full border-t border-gray-200 md:hidden my-3"></div>
@@ -318,7 +356,7 @@ const EncomiendaList: React.FC<{
           <div className="p-4">
               <input 
                 type="text"
-                placeholder="Aclaración (o se usará nombre de destinatario)"
+                placeholder="Aclaración de quien recibe"
                 value={aclaracion}
                 onChange={(e) => setAclaracion(e.target.value)}
                 className="w-full p-2 border border-gray-300 rounded-md mb-4 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
