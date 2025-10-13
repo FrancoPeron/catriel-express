@@ -96,6 +96,8 @@ const EncomiendaList: React.FC<{
     if (!currentEncomienda || !currentEncomienda.id) return;
     try {
         await updateEncomienda(currentEncomienda.id, { abonoEn: abonoDestino });
+        // Actualizar el estado local para que el siguiente paso (firma y PDF) tenga los datos correctos
+        setCurrentEncomienda(prev => prev ? { ...prev, abonoEn: abonoDestino } : null);
         setIsPagoDestinoModalOpen(false);
         setIsFirmaModalOpen(true);
     } catch (error) {
@@ -156,7 +158,7 @@ const EncomiendaList: React.FC<{
 
         const shareData = {
             files: [pdfFile],
-            title: `Comprobante N° ${encomienda.numeroComprobante}`,
+            title: `ID#${encomienda.numeroComprobante}-${encomienda.destinatario} - CatrielExpress.pdf`,
             text: `Comprobante de la encomienda para ${encomienda.destinatario}.`,
         };
 

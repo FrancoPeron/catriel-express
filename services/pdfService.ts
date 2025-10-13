@@ -86,7 +86,7 @@ export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<F
 
         const pdfBytes = await pdfDoc.save();
         const blob = new Blob([pdfBytes], { type: "application/pdf" });
-        const fileName = `Comprobante_${encomienda.numeroComprobante}.pdf`;
+        const fileName = `ID#${encomienda.numeroComprobante}-${encomienda.destinatario} - CatrielExpress.pdf`;
         return new File([blob], fileName, { type: "application/pdf" });
 
     } catch (error) {

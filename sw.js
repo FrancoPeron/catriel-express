@@ -1,4 +1,4 @@
-const CACHE_NAME = 'catriel-express-cache-v1';
+const CACHE_NAME = 'catriel-express-cache-v2';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -68,9 +68,6 @@ self.addEventListener('fetch', event => {
     // For Firebase and Google APIs, always go to the network.
     if (event.request.url.includes('firestore.googleapis.com') || event.request.url.includes('google.com/recaptcha') || event.request.url.includes('googleapis.com/identitytoolkit')) {
         return;
-    }
-    if()){
-      al
     }
     
     event.respondWith(
