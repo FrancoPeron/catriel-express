@@ -3,6 +3,7 @@ export enum EstadoEnvio {
   EnCamino = 'En Camino',
   EnEntrega = 'En Entrega',
   Entregado = 'Entregado',
+  Sincronizando = 'Sincronizando',
 }
 
 export enum PagoEn {
@@ -58,6 +59,9 @@ export interface Encomienda {
   // Firmas
   firmaEntrega?: Firma;
   firmaRecibo?: Firma;
+
+  // For offline functionality
+  isOffline?: boolean;
 }
 
 export interface UserProfile {

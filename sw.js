@@ -3,10 +3,9 @@ const urlsToCache = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/logo-icon.ico',
   '/logo.svg',
   '/logo-login.svg',
-  '/logo-icon-pwa.ico',
+  '/logo-icon-pwa.svg',
   '/Comprobante.pdf',
   // CDN Assets - Caching these makes the app shell load offline
   'https://cdn.tailwindcss.com',

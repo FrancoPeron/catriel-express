@@ -4,11 +4,15 @@ import { Encomienda, EstadoEnvio, AbonoEn } from '../types';
 import EncomiendaList from '../components/EncomiendaList';
 import EncomiendaForm from '../components/EncomiendaForm';
 import Spinner from '../components/Spinner';
-import { getEncomiendas } from '../services/encomiendaService';
+import { getEncomiendas, getOfflineQueue } from '../services/encomiendaService';
 
 const ITEMS_PER_PAGE = 15;
 
-const DashboardPage: React.FC = () => {
+interface DashboardPageProps {
+  isSyncing: boolean;
+}
+
+const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
   const [encomiendas, setEncomiendas] = useState<Encomienda[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -19,23 +23,61 @@ const DashboardPage: React.FC = () => {
   const [filterUser, setFilterUser] = useState<string>('');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const fetchEncomiendas = useCallback(() => {
+  const fetchEncomiendas = useCallback(async () => {
     setLoading(true);
-    // Limit load to 100 for better performance on dashboard
-    getEncomiendas(100)
-      .then(data => {
-        setEncomiendas(data);
-        setLoading(false);
-      })
-      .catch(error => {
-        console.error("Error fetching encomiendas:", error);
-        setLoading(false);
-      });
-  }, []);
+    try {
+      const serverData = await getEncomiendas(100);
+      const offlineQueue = getOfflineQueue();
 
+      const offlineDataMap = new Map<string, Encomienda>();
+      const idsToDelete = new Set<string>();
+
+      offlineQueue.forEach(action => {
+        if (action.type === 'CREATE') {
+            const offlineEncomienda: Encomienda = {
+                ...action.payload,
+                id: action.tempId,
+                isOffline: true,
+                estado: EstadoEnvio.Sincronizando,
+                numeroComprobante: 0, // Placeholder
+                fechaCreacion: { toDate: () => new Date() }, // Mock for sorting
+            };
+            offlineDataMap.set(action.tempId, offlineEncomienda);
+        } else if (action.type === 'UPDATE' && action.payload.id) {
+            const existing = offlineDataMap.get(action.payload.id) || serverData.find(e => e.id === action.payload.id);
+            if (existing) {
+                offlineDataMap.set(action.payload.id, { ...existing, ...action.payload.changes, isOffline: true });
+            }
+        } else if (action.type === 'DELETE') {
+            idsToDelete.add(action.payload.id);
+            offlineDataMap.delete(action.payload.id);
+        }
+      });
+      
+      const combinedData = serverData.filter(e => e.id && !idsToDelete.has(e.id)).map(e => {
+          if (offlineDataMap.has(e.id!)) {
+              const offlineChanges = offlineDataMap.get(e.id!);
+              offlineDataMap.delete(e.id!); // Remove so it's not duplicated
+              return { ...e, ...offlineChanges };
+          }
+          return e;
+      });
+
+      setEncomiendas([...Array.from(offlineDataMap.values()), ...combinedData]);
+      setLoading(false);
+    } catch (error) {
+      console.error("Error fetching encomiendas:", error);
+      setLoading(false);
+    }
+  }, []);
+  
+  // Refetch when sync is complete
   useEffect(() => {
-    fetchEncomiendas();
-  }, [fetchEncomiendas]);
+    if(!isSyncing) {
+      fetchEncomiendas();
+    }
+  }, [isSyncing, fetchEncomiendas]);
+
   
   // Reset to first page when filters change
   useEffect(() => {
@@ -64,10 +106,12 @@ const DashboardPage: React.FC = () => {
 
   const handleSave = () => {
     handleCloseModal();
+    // Optimistically update UI by refetching
     fetchEncomiendas();
   };
   
   const statusOrder = {
+      [EstadoEnvio.Sincronizando]: 0,
       [EstadoEnvio.EnCamino]: 1,
       [EstadoEnvio.EnEntrega]: 2,
       [EstadoEnvio.Entregado]: 3,
@@ -95,7 +139,11 @@ const DashboardPage: React.FC = () => {
           if (orderA !== orderB) {
             return orderA - orderB;
           }
-          return b.numeroComprobante - a.numeroComprobante;
+          // For offline items without a real date yet, keep them at the top.
+          if (a.isOffline && !b.isOffline) return -1;
+          if (!a.isOffline && b.isOffline) return 1;
+
+          return (b.numeroComprobante || 0) - (a.numeroComprobante || 0);
       });
   }, [encomiendas, searchTerm, filterEstado, filterAbono, filterUser]);
 

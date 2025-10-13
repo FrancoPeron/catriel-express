@@ -29,6 +29,25 @@ if (!firebase.apps.length) {
 
 const auth = firebase.auth();
 const db = firebase.firestore();
+
+// --- Enable Offline Persistence ---
+// This must be done before any other Firestore operations.
+// It allows the app to work offline by caching data locally.
+try {
+    db.enablePersistence()
+      .then(() => console.log("Offline persistence enabled."))
+      .catch((err) => {
+        if (err.code === 'failed-precondition') {
+          console.warn("Multiple tabs open, persistence can only be enabled in one tab at a time.");
+        } else if (err.code === 'unimplemented') {
+          console.warn("The current browser does not support all of the features required to enable persistence.");
+        }
+      });
+} catch (error) {
+    console.error("Error enabling Firestore persistence:", error);
+}
+// ------------------------------------
+
 const googleProvider = new firebase.auth.GoogleAuthProvider();
 
 export { auth, db, googleProvider };

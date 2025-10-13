@@ -111,10 +111,6 @@ const EncomiendaList: React.FC<{
     if (!currentEncomienda || !currentEncomienda.id) return;
     
     const finalAclaracion = aclaracion.trim() || currentEncomienda.destinatario;
-    if (!finalAclaracion) {
-        alert('La aclaración de la firma es obligatoria.');
-        return;
-    }
 
     const newFirma: Firma = {
         dataUrl,
@@ -199,6 +195,8 @@ const EncomiendaList: React.FC<{
             return `${baseClasses} bg-blue-100 text-blue-800`;
         case EstadoEnvio.EnCamino:
             return `${baseClasses} bg-yellow-100 text-yellow-800`;
+        case EstadoEnvio.Sincronizando:
+             return `${baseClasses} bg-purple-100 text-purple-800`;
         default:
             return `${baseClasses} bg-gray-100 text-gray-800`;
     }
@@ -220,8 +218,16 @@ const EncomiendaList: React.FC<{
                     onClick={() => setExpandedId(isExpanded ? null : encomienda.id!)}
                 >
                   <div className="w-full sm:w-auto flex-1 mb-3 sm:mb-0">
-                    <h2 className="text-xl font-bold text-gray-800">
-                        <span className="font-semibold text-gray-500">N° {encomienda.numeroComprobante}</span>
+                    <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                        {encomienda.isOffline && (
+                            // FIX: Replaced invalid 'title' prop with a <title> element for SVG accessibility.
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-purple-600" viewBox="0 0 20 20" fill="currentColor">
+                              <title>Pendiente de Sincronización</title>
+                              <path d="M5.5 16a3.5 3.5 0 01-.369-6.98 4 4 0 117.753-1.977A4.5 4.5 0 1113.5 16h-8z" />
+                              <path d="M9 13l-2-2 1-1 1 1 3-3 1 1-4 4z" />
+                            </svg>
+                        )}
+                        <span className="font-semibold text-gray-500">N° {encomienda.numeroComprobante > 0 ? encomienda.numeroComprobante : 'Pendiente'}</span>
                         <span className="font-normal text-gray-400 mx-2">/</span>
                         {encomienda.destinatario}
                         <span className="font-normal text-gray-400 mx-2">-</span>
@@ -313,7 +319,7 @@ const EncomiendaList: React.FC<{
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
                                         </ActionButton>
                                     )}
-                                    <ActionButton onClick={() => handleShareOrDownloadPdf(encomienda)} text="Comprobante" className="bg-gray-100 text-gray-800" title="Compartir o Descargar Comprobante">
+                                    <ActionButton onClick={() => handleShareOrDownloadPdf(encomienda)} text="Comprobante" className="bg-gray-100 text-gray-800" title="Compartir o Descargar Comprobante" disabled={encomienda.isOffline}>
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                                           <path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" />
                                         </svg>
@@ -321,7 +327,7 @@ const EncomiendaList: React.FC<{
                                 </div>
                                 <div className="w-full border-t border-gray-200 md:hidden my-3"></div>
                                 <div className="w-full flex flex-col md:flex-row items-center gap-4 flex-wrap justify-center md:justify-end">
-                                    <ActionButton onClick={() => onEdit(encomienda)} text="Editar" className="bg-gray-100 text-gray-800" disabled={encomienda.estado === EstadoEnvio.Entregado} title="Editar Encomienda">
+                                    <ActionButton onClick={() => onEdit(encomienda)} text="Editar" className="bg-gray-100 text-gray-800" disabled={(encomienda.estado === EstadoEnvio.Entregado) || encomienda.isOffline} title="Editar Encomienda">
                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                                     </ActionButton>
                                     <ActionButton onClick={() => handleDelete(encomienda.id!)} text="Borrar" className="bg-red-100 text-red-800" disabled={encomienda.estado === EstadoEnvio.Entregado && !isAdmin} title="Borrar Encomienda">

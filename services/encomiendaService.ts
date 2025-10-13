@@ -3,12 +3,37 @@ import { Encomienda, EstadoEnvio, Firma } from '../types';
 import firebase from 'firebase/compat/app';
 
 const encomiendasCollection = db.collection('encomiendas');
+const OFFLINE_QUEUE_KEY = 'offline-encomiendas-queue';
+
+// --- Offline Queue Management ---
+type OfflineAction = 
+    | { type: 'CREATE'; payload: Omit<Encomienda, 'id' | 'numeroComprobante'>; tempId: string }
+    | { type: 'UPDATE'; payload: { id: string; changes: Partial<Encomienda> } }
+    | { type: 'DELETE'; payload: { id: string } };
+
+export const getOfflineQueue = (): OfflineAction[] => {
+    const queueJson = localStorage.getItem(OFFLINE_QUEUE_KEY);
+    return queueJson ? JSON.parse(queueJson) : [];
+};
+
+const saveOfflineQueue = (queue: OfflineAction[]) => {
+    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+};
+
+const addToOfflineQueue = (action: OfflineAction) => {
+    const queue = getOfflineQueue();
+    queue.push(action);
+    saveOfflineQueue(queue);
+};
+
+// --- Service Functions ---
 
 export const getEncomiendas = async (limit: number = 50): Promise<Encomienda[]> => {
   let query = encomiendasCollection.orderBy('numeroComprobante', 'desc');
   if (limit > 0) {
       query = query.limit(limit);
   }
+  // Use { source: 'cache' } for faster initial load, but it might not be the latest
   const snapshot = await query.get();
   return snapshot.docs.map(doc => ({
     id: doc.id,
@@ -16,40 +41,15 @@ export const getEncomiendas = async (limit: number = 50): Promise<Encomienda[]> 
   } as Encomienda));
 };
 
-export const getEncomiendasForUser = async (userName: string): Promise<Encomienda[]> => {
-  const oneYearAgo = new Date();
-  oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
-  const oneYearAgoTimestamp = firebase.firestore.Timestamp.fromDate(oneYearAgo);
-
-  const recibioQuery = encomiendasCollection
-    .where('recibioUsuario', '==', userName)
-    .where('fechaCreacion', '>=', oneYearAgoTimestamp)
-    .get();
-    
-  const entregoQuery = encomiendasCollection
-    .where('entregoUsuario', '==', userName)
-    .where('fechaCreacion', '>=', oneYearAgoTimestamp)
-    .get();
-
-  const [recibioSnapshot, entregoSnapshot] = await Promise.all([recibioQuery, entregoQuery]);
-
-  const encomiendasMap = new Map<string, Encomienda>();
-  
-  recibioSnapshot.docs.forEach(doc => {
-    encomiendasMap.set(doc.id, { id: doc.id, ...doc.data() } as Encomienda);
-  });
-
-  entregoSnapshot.docs.forEach(doc => {
-    if (!encomiendasMap.has(doc.id)) {
-      encomiendasMap.set(doc.id, { id: doc.id, ...doc.data() } as Encomienda);
-    }
-  });
-
-  return Array.from(encomiendasMap.values()).sort((a, b) => b.numeroComprobante - a.numeroComprobante);
-};
-
 export const addEncomienda = async (encomienda: Omit<Encomienda, 'id' | 'numeroComprobante'>): Promise<string> => {
-  // Get the latest encomienda to determine the new numeroComprobante
+  if (!navigator.onLine) {
+    const tempId = `offline_${Date.now()}`;
+    addToOfflineQueue({ type: 'CREATE', payload: encomienda, tempId });
+    console.log("Offline: Encomienda queued for creation.", tempId);
+    return tempId;
+  }
+
+  // Server-side numbering logic remains the same
   const lastEncomiendaSnapshot = await encomiendasCollection.orderBy('numeroComprobante', 'desc').limit(1).get();
   let newNumeroComprobante = 1;
   if (!lastEncomiendaSnapshot.empty) {
@@ -67,10 +67,38 @@ export const addEncomienda = async (encomienda: Omit<Encomienda, 'id' | 'numeroC
 };
 
 export const updateEncomienda = async (id: string, data: Partial<Encomienda>): Promise<void> => {
+  if (!navigator.onLine) {
+    if (id.startsWith('offline_')) {
+      // Handle updating an item that hasn't been synced yet
+      const queue = getOfflineQueue();
+      const actionIndex = queue.findIndex(action => action.type === 'CREATE' && action.tempId === id);
+      if (actionIndex > -1) {
+        // @ts-ignore
+        queue[actionIndex].payload = { ...queue[actionIndex].payload, ...data };
+        saveOfflineQueue(queue);
+        console.log("Offline: Queued encomienda updated.", id);
+      }
+    } else {
+      addToOfflineQueue({ type: 'UPDATE', payload: { id, changes: data } });
+      console.log("Offline: Encomienda update queued.", id);
+    }
+    return;
+  }
   return encomiendasCollection.doc(id).update(data);
 };
 
 export const deleteEncomienda = async (id: string): Promise<void> => {
+  if (!navigator.onLine) {
+     if (id.startsWith('offline_')) {
+      const queue = getOfflineQueue().filter(action => !(action.type === 'CREATE' && action.tempId === id));
+      saveOfflineQueue(queue);
+      console.log("Offline: Queued encomienda removed.", id);
+    } else {
+      addToOfflineQueue({ type: 'DELETE', payload: { id } });
+      console.log("Offline: Encomienda deletion queued.", id);
+    }
+    return;
+  }
   return encomiendasCollection.doc(id).delete();
 };
 
@@ -79,12 +107,48 @@ export const updateEncomiendaStatus = async (id: string, estado: EstadoEnvio, us
   if (estado === EstadoEnvio.Entregado) {
     updateData.entregoUsuario = user;
   }
-  return encomiendasCollection.doc(id).update(updateData);
+  return updateEncomienda(id, updateData);
 };
 
 export const updateEncomiendaFirma = async (id: string, firma: Firma, type: 'entrega' | 'recibo'): Promise<void> => {
     const fieldToUpdate = type === 'entrega' ? 'firmaEntrega' : 'firmaRecibo';
-    return encomiendasCollection.doc(id).update({
-        [fieldToUpdate]: firma
-    });
+    const data = { [fieldToUpdate]: firma };
+    return updateEncomienda(id, data);
+};
+
+// --- Syncing Logic ---
+export const syncOfflineChanges = async (): Promise<void> => {
+    const queue = getOfflineQueue();
+    if (queue.length === 0) {
+        console.log("No offline changes to sync.");
+        return;
+    }
+
+    console.log(`Syncing ${queue.length} offline changes...`);
+
+    for (const action of queue) {
+        try {
+            switch (action.type) {
+                case 'CREATE':
+                    await addEncomienda(action.payload);
+                    break;
+                case 'UPDATE':
+                    await updateEncomienda(action.payload.id, action.payload.changes);
+                    break;
+                case 'DELETE':
+                    await deleteEncomienda(action.payload.id);
+                    break;
+            }
+        } catch (error) {
+            console.error("Failed to sync action, stopping sync to prevent data loss:", action, error);
+            // Re-save the remaining queue if one action fails
+            const failedIndex = queue.findIndex(a => a === action);
+            saveOfflineQueue(queue.slice(failedIndex));
+            throw new Error("Sync failed for one or more items.");
+        }
+    }
+
+    // If all actions succeed, clear the queue
+    saveOfflineQueue([]);
+    console.log("Offline sync successful.");
 };

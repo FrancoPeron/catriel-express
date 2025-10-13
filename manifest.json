@@ -4,13 +4,13 @@
   "description": "Una aplicación web para gestionar encomiendas y paquetería, con seguimiento de estado, firmas digitales, generación de comprobantes y resúmenes de cuenta para administradores.",
   "icons": [
     {
-      "src": "/logo-icon-pwa.ico",
-      "type": "image/x-icon",
+      "src": "/logo-icon-pwa.svg",
+      "type": "image/svg+xml",
       "sizes": "192x192"
     },
     {
-      "src": "/logo-icon-pwa.ico",
-      "type": "image/x-icon",
+      "src": "/logo-icon-pwa.svg",
+      "type": "image/svg+xml",
       "sizes": "512x512"
     }
   ],
