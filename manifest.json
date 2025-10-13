@@ -1,6 +1,6 @@
 {
-  "short_name": "Encomiendas",
-  "name": "Gestión de Encomiendas",
+  "short_name": "Catriel Express",
+  "name": "Catriel Express",
   "description": "Una aplicación web para gestionar encomiendas y paquetería, con seguimiento de estado, firmas digitales, generación de comprobantes y resúmenes de cuenta para administradores.",
   "icons": [
     {
