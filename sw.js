@@ -1,4 +1,4 @@
-const CACHE_NAME = 'catriel-express-cache-v2';
+const CACHE_NAME = 'catriel-express-cache-v3';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -9,13 +9,16 @@ const urlsToCache = [
   '/Comprobante.pdf',
   // CDN Assets - Caching these makes the app shell load offline
   'https://cdn.tailwindcss.com',
-  'https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js',
-  'https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js',
-  'https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js',
+  // Firebase ES Modules (from importmap)
+  'https://aistudiocdn.com/firebase@^12.3.0/compat/app',
+  'https://aistudiocdn.com/firebase@^12.3.0/compat/auth',
+  'https://aistudiocdn.com/firebase@^12.3.0/compat/firestore',
+  // Other libraries
   'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js',
   'https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js',
+  // React ES Modules
   'https://aistudiocdn.com/react@^19.2.0',
   'https://aistudiocdn.com/react-dom@^19.2.0/client'
 ];
@@ -28,12 +31,14 @@ self.addEventListener('install', event => {
         console.log('Opened cache');
         // Use a more robust addAll that doesn't fail if one request fails
         const promises = urlsToCache.map(url => {
-            return fetch(url).then(response => {
+            return fetch(new Request(url, { mode: 'cors' })).then(response => {
                 if (response.ok) {
                     return cache.put(url, response);
                 }
                 console.warn('Failed to fetch and cache', url);
                 return Promise.resolve();
+            }).catch(err => {
+                console.warn('Failed to fetch and cache with error:', url, err);
             });
         });
         return Promise.all(promises);

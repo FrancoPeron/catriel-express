@@ -286,7 +286,8 @@ const EncomiendaForm: React.FC<{
                                 </button>
                             </div>
                         ) : (
-                            <>
+                            <div className="space-y-4">
+                                <SignaturePad onSave={handleSaveFirma} />
                                 <FormField label="Aclaración de Firma (Opcional)">
                                     <input 
                                         type="text"
@@ -296,8 +297,7 @@ const EncomiendaForm: React.FC<{
                                         className={inputStyle}
                                     />
                                 </FormField>
-                                <SignaturePad onSave={handleSaveFirma} />
-                            </>
+                            </div>
                         )}
                     </div>
                 );

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, ReactNode } from 'react';
+import React, { useState, useRef, useEffect, ReactNode, useCallback } from 'react';
 import { Encomienda, EstadoEnvio, Firma, AbonoEn, PagoEn } from '../types';
 import { deleteEncomienda, updateEncomienda, updateEncomiendaStatus } from '../services/encomiendaService';
 import { useAuth } from '../hooks/useAuth';
@@ -107,7 +107,7 @@ const EncomiendaList: React.FC<{
   };
 
 
-  const handleSaveFirmaRecibo = async (dataUrl: string) => {
+  const handleSaveFirmaRecibo = useCallback(async (dataUrl: string) => {
     if (!currentEncomienda || !currentEncomienda.id) return;
     
     const finalAclaracion = aclaracion.trim() || currentEncomienda.destinatario;
@@ -145,7 +145,7 @@ const EncomiendaList: React.FC<{
         console.error("Error confirming delivery: ", error);
         alert('Error al confirmar la entrega y guardar la firma.');
     }
-  };
+  }, [currentEncomienda, aclaracion, abonoDestino, user, onUpdateSuccess]);
   
   const handleShareOrDownloadPdf = async (encomienda: Encomienda) => {
     try {
@@ -361,15 +361,15 @@ const EncomiendaList: React.FC<{
       </Modal>
 
       <Modal isOpen={isFirmaModalOpen} onClose={() => setIsFirmaModalOpen(false)} title="Firma de Recibo">
-          <div className="p-4">
+          <div className="p-4 space-y-4">
+              <SignaturePad onSave={handleSaveFirmaRecibo} />
               <input 
                 type="text"
                 placeholder="Aclaración de quien recibe"
                 value={aclaracion}
                 onChange={(e) => setAclaracion(e.target.value)}
-                className="w-full p-2 border border-gray-300 rounded-md mb-4 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+                className="w-full p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
               />
-              <SignaturePad onSave={handleSaveFirmaRecibo} />
           </div>
       </Modal>
     </>
