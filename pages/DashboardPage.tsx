@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Encomienda, EstadoEnvio, AbonoEn } from '../types';
+import { Encomienda, EstadoEnvio, AbonoEn, PagoEn } from '../types';
 import EncomiendaList from '../components/EncomiendaList';
 import EncomiendaForm from '../components/EncomiendaForm';
 import Spinner from '../components/Spinner';
@@ -20,7 +20,9 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterEstado, setFilterEstado] = useState<string>('');
   const [filterAbono, setFilterAbono] = useState<string>('');
+  const [filterPagoEn, setFilterPagoEn] = useState<string>('');
   const [filterUser, setFilterUser] = useState<string>('');
+  const [areFiltersVisible, setAreFiltersVisible] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -98,7 +100,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
   // Reset to first page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filterEstado, filterAbono, filterUser]);
+  }, [searchTerm, filterEstado, filterAbono, filterUser, filterPagoEn]);
 
   const userList = useMemo(() => {
     const users = new Set<string>();
@@ -142,17 +144,26 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
     return encomiendas
       .filter(e => {
         const search = searchTerm.toLowerCase();
+        // Asegurarse de que las propiedades existen antes de llamar a toLowerCase()
+        const remitente = e.remitente || '';
+        const destinatario = e.destinatario || '';
+        const domicilio = e.domicilio || '';
+        const remitenteDomicilio = e.remitenteDomicilio || '';
+        const observaciones = e.observaciones || '';
+        const numeroComprobante = String(e.numeroComprobante || '');
+        
         return (
-          (e.remitente || '').toLowerCase().includes(search) ||
-          (e.destinatario || '').toLowerCase().includes(search) ||
-          (e.domicilio || '').toLowerCase().includes(search) ||
-          (e.remitenteDomicilio || '').toLowerCase().includes(search) ||
-          (e.observaciones || '').toLowerCase().includes(search) ||
-          String(e.numeroComprobante || '').includes(search)
+          remitente.toLowerCase().includes(search) ||
+          destinatario.toLowerCase().includes(search) ||
+          domicilio.toLowerCase().includes(search) ||
+          remitenteDomicilio.toLowerCase().includes(search) ||
+          observaciones.toLowerCase().includes(search) ||
+          numeroComprobante.includes(search)
         );
       })
       .filter(e => filterEstado === '' || e.estado === filterEstado)
       .filter(e => filterAbono === '' || e.abonoEn === filterAbono)
+      .filter(e => filterPagoEn === '' || e.pagoEn === filterPagoEn)
       .filter(e => filterUser === '' || e.recibioUsuario === filterUser || e.entregoUsuario === filterUser)
       .sort((a, b) => {
           const orderA = statusOrder[a.estado] ?? 99;
@@ -166,7 +177,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
 
           return (b.numeroComprobante || 0) - (a.numeroComprobante || 0);
       });
-  }, [encomiendas, searchTerm, filterEstado, filterAbono, filterUser]);
+  }, [encomiendas, searchTerm, filterEstado, filterAbono, filterUser, filterPagoEn]);
 
   const pageCount = Math.ceil(filteredEncomiendas.length / ITEMS_PER_PAGE);
   const paginatedEncomiendas = useMemo(() => {
@@ -184,39 +195,66 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
     <div className="container mx-auto p-0 md:p-8">
       <div className="bg-slate-100 sm:bg-white p-4 sm:p-6 sm:rounded-2xl sm:shadow-lg">
         {/* Filters and Search */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-          <input
-            ref={searchInputRef}
-            type="text"
-            placeholder="Buscar por N°, nombre, dirección..."
-            value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors sm:col-span-2 lg:col-span-2"
-          />
-          <select 
-            value={filterEstado}
-            onChange={e => setFilterEstado(e.target.value)}
-            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-          >
-            <option value="">Todos los Estados</option>
-            {Object.values(EstadoEnvio).map(estado => <option key={estado} value={estado}>{estado}</option>)}
-          </select>
-          <select 
-            value={filterAbono}
-            onChange={e => setFilterAbono(e.target.value)}
-            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-          >
-            <option value="">Todos los Abonos</option>
-            {Object.values(AbonoEn).map(pago => <option key={pago} value={pago}>{pago}</option>)}
-          </select>
-          <select 
-            value={filterUser}
-            onChange={e => setFilterUser(e.target.value)}
-            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-          >
-            <option value="">Todos los Usuarios</option>
-            {userList.map(user => <option key={user} value={user}>{user}</option>)}
-          </select>
+        <div className="mb-8 space-y-4">
+            <div className="flex flex-col sm:flex-row gap-4">
+                <input
+                    ref={searchInputRef}
+                    type="text"
+                    placeholder="Buscar por N°, nombre, dirección..."
+                    value={searchTerm}
+                    onChange={e => setSearchTerm(e.target.value)}
+                    className="flex-grow w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+                />
+                <button
+                    onClick={() => setAreFiltersVisible(prev => !prev)}
+                    className={`flex-shrink-0 flex items-center justify-center gap-2 px-4 py-2 border rounded-lg transition-colors ${areFiltersVisible ? 'bg-primary-100 border-primary-400 text-primary-700' : 'bg-white border-gray-300 hover:bg-gray-50'}`}
+                    aria-label="Mostrar filtros"
+                    aria-expanded={areFiltersVisible}
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2a1 1 0 01-.293.707L16 11.414V16a1 1 0 01-.293.707l-2 2A1 1 0 0113 18v-1.586l-1.707-1.707A1 1 0 0111 14V11.414L3.293 6.707A1 1 0 013 6V4z" />
+                    </svg>
+                    <span className="hidden md:inline font-semibold">Filtros</span>
+                </button>
+            </div>
+            {areFiltersVisible && (
+                <div className="p-4 bg-gray-50 rounded-lg border border-gray-200 animate-fade-in-down">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <select 
+                            value={filterEstado}
+                            onChange={e => setFilterEstado(e.target.value)}
+                            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+                        >
+                            <option value="">Todos los Estados</option>
+                            {Object.values(EstadoEnvio).map(estado => <option key={estado} value={estado}>{estado}</option>)}
+                        </select>
+                        <select 
+                            value={filterAbono}
+                            onChange={e => setFilterAbono(e.target.value)}
+                            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+                        >
+                            <option value="">Todos los Abonos</option>
+                            {Object.values(AbonoEn).map(pago => <option key={pago} value={pago}>{pago}</option>)}
+                        </select>
+                        <select 
+                            value={filterPagoEn}
+                            onChange={e => setFilterPagoEn(e.target.value)}
+                            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+                        >
+                            <option value="">Todos los Pagos</option>
+                            {Object.values(PagoEn).map(pago => <option key={pago} value={pago}>{pago}</option>)}
+                        </select>
+                        <select 
+                            value={filterUser}
+                            onChange={e => setFilterUser(e.target.value)}
+                            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+                        >
+                            <option value="">Todos los Usuarios</option>
+                            {userList.map(user => <option key={user} value={user}>{user}</option>)}
+                        </select>
+                    </div>
+                </div>
+            )}
         </div>
 
         <EncomiendaList
