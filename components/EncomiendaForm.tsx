@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Encomienda, EstadoEnvio, AbonoEn, PagoEn, Firma } from '../types';
 import Modal from './Modal';
 import { addEncomienda, updateEncomienda } from '../services/encomiendaService';
 import firebase from 'firebase/compat/app';
 import { useAuth } from '../hooks/useAuth';
-import SignaturePad from './SignaturePad';
+import SignaturePad, { SignaturePadRef } from './SignaturePad';
 
 const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <h3 className="text-2xl font-semibold text-gray-800 mb-4">{children}</h3>
@@ -48,6 +48,7 @@ const EncomiendaForm: React.FC<{
     const [firmaEntrega, setFirmaEntrega] = useState<Firma | null>(null);
     const [aclaracionFirma, setAclaracionFirma] = useState('');
     const [loading, setLoading] = useState(false);
+    const signaturePadRef = useRef<SignaturePadRef>(null);
 
     const steps = ['Remitente', 'Destinatario', 'Contenido', 'Pago', 'Firma'];
 
@@ -114,20 +115,6 @@ const EncomiendaForm: React.FC<{
         setFormData(prev => ({ ...prev, [name]: parsedValue }));
     };
 
-    const handleSaveFirma = useCallback((dataUrl: string) => {
-        const aclaracion = aclaracionFirma.trim() || formData.remitente;
-        if (!formData.remitente) {
-            alert('Por favor, complete el nombre del remitente en el primer paso antes de firmar.');
-            setCurrentStep(0);
-            return;
-        }
-        setFirmaEntrega({
-            dataUrl,
-            aclaracion: aclaracion,
-            fecha: new Date().toISOString()
-        });
-    }, [aclaracionFirma, formData.remitente]);
-
     const handleSubmit = async () => {
         const requiredFields: Record<string, string> = {
             remitente: 'Nombre del Remitente',
@@ -150,13 +137,22 @@ const EncomiendaForm: React.FC<{
             alert('Debe seleccionar una opción en "Pago en".');
             return;
         }
-        if (!firmaEntrega && !encomienda) {
-            alert('Por favor, complete la firma del remitente antes de guardar.');
-            return;
-        }
 
         setLoading(true);
-        const dataToSave = { ...formData, firmaEntrega: firmaEntrega || undefined };
+        
+        const signatureDataUrl = signaturePadRef.current?.toDataURL();
+        let finalFirmaEntrega: Firma | null = firmaEntrega;
+
+        if (signatureDataUrl) {
+            const aclaracion = aclaracionFirma.trim() || formData.remitente;
+            finalFirmaEntrega = {
+                dataUrl: signatureDataUrl,
+                aclaracion: aclaracion,
+                fecha: new Date().toISOString()
+            };
+        }
+        
+        const dataToSave = { ...formData, firmaEntrega: finalFirmaEntrega || undefined };
 
         try {
             if (encomienda && encomienda.id) {
@@ -281,13 +277,16 @@ const EncomiendaForm: React.FC<{
                             <div className="text-center space-y-4">
                                 <img src={firmaEntrega.dataUrl} alt="Firma guardada" className="mx-auto border rounded-md h-64 w-full object-contain bg-gray-50" />
                                 <p className="text-lg text-gray-700 mt-2">Firmado por: <span className="font-bold">{firmaEntrega.aclaracion}</span></p>
-                                <button type="button" onClick={() => setFirmaEntrega(null)} className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 text-base font-semibold rounded-lg transition-all duration-300 bg-primary-100 text-primary-700 hover:bg-primary-200">
+                                <button type="button" onClick={() => {
+                                    setFirmaEntrega(null);
+                                    signaturePadRef.current?.clear();
+                                }} className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 text-base font-semibold rounded-lg transition-all duration-300 bg-primary-100 text-primary-700 hover:bg-primary-200">
                                     Firmar de nuevo
                                 </button>
                             </div>
                         ) : (
                             <div className="space-y-4">
-                                <SignaturePad onSave={handleSaveFirma} />
+                                <SignaturePad ref={signaturePadRef} />
                                 <FormField label="Aclaración de Firma (Opcional)">
                                     <input 
                                         type="text"
@@ -317,7 +316,7 @@ const EncomiendaForm: React.FC<{
                 Siguiente
               </button>
           ) : (
-              <button type="button" onClick={handleSubmit} className="bg-green-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-green-600 disabled:opacity-50" disabled={loading || (!firmaEntrega && !encomienda) }>
+              <button type="button" onClick={handleSubmit} className="bg-green-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-green-600 disabled:opacity-50" disabled={loading}>
                 {loading ? 'Guardando...' : 'Guardar Encomienda'}
               </button>
           )}

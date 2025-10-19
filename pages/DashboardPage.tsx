@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Encomienda, EstadoEnvio, AbonoEn, PagoEn } from '../types';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { Encomienda, EstadoEnvio, AbonoEn } from '../types';
 import EncomiendaList from '../components/EncomiendaList';
 import EncomiendaForm from '../components/EncomiendaForm';
 import Spinner from '../components/Spinner';
@@ -20,10 +20,9 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterEstado, setFilterEstado] = useState<string>('');
   const [filterAbono, setFilterAbono] = useState<string>('');
-  const [filterPagoEn, setFilterPagoEn] = useState<string>('');
   const [filterUser, setFilterUser] = useState<string>('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [filtersVisible, setFiltersVisible] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const fetchEncomiendas = useCallback(async () => {
     setLoading(true);
@@ -99,7 +98,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
   // Reset to first page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filterEstado, filterAbono, filterUser, filterPagoEn]);
+  }, [searchTerm, filterEstado, filterAbono, filterUser]);
 
   const userList = useMemo(() => {
     const users = new Set<string>();
@@ -127,6 +126,11 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
     fetchEncomiendas();
   };
   
+  const handleSearchFocus = () => {
+    searchInputRef.current?.focus();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const statusOrder = {
       [EstadoEnvio.Sincronizando]: 0,
       [EstadoEnvio.EnCamino]: 1,
@@ -149,7 +153,6 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
       })
       .filter(e => filterEstado === '' || e.estado === filterEstado)
       .filter(e => filterAbono === '' || e.abonoEn === filterAbono)
-      .filter(e => filterPagoEn === '' || e.pagoEn === filterPagoEn)
       .filter(e => filterUser === '' || e.recibioUsuario === filterUser || e.entregoUsuario === filterUser)
       .sort((a, b) => {
           const orderA = statusOrder[a.estado] ?? 99;
@@ -163,7 +166,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
 
           return (b.numeroComprobante || 0) - (a.numeroComprobante || 0);
       });
-  }, [encomiendas, searchTerm, filterEstado, filterAbono, filterUser, filterPagoEn]);
+  }, [encomiendas, searchTerm, filterEstado, filterAbono, filterUser]);
 
   const pageCount = Math.ceil(filteredEncomiendas.length / ITEMS_PER_PAGE);
   const paginatedEncomiendas = useMemo(() => {
@@ -179,66 +182,41 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
   
   return (
     <div className="container mx-auto p-0 md:p-8">
-      <div className="bg-white p-4 sm:p-6 rounded-none sm:rounded-2xl sm:shadow-lg">
+      <div className="bg-slate-100 sm:bg-white p-4 sm:p-6 sm:rounded-2xl sm:shadow-lg">
         {/* Filters and Search */}
-        <div className="mb-8">
-            <div className="flex gap-2 sm:gap-4 items-center">
-                <div className="relative flex-grow">
-                    <input
-                        type="text"
-                        placeholder="Buscar por N°, nombre, dirección..."
-                        value={searchTerm}
-                        onChange={e => setSearchTerm(e.target.value)}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                    />
-                </div>
-                <button
-                    onClick={() => setFiltersVisible(!filtersVisible)}
-                    className={`flex-shrink-0 p-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors ${filtersVisible ? 'bg-primary-100 border-primary-300' : 'bg-white border-gray-300 hover:bg-gray-100'}`}
-                    aria-label="Mostrar filtros"
-                    aria-expanded={filtersVisible}
-                >
-                    <svg xmlns="http://www.w3.org/2000/svg" className={`h-6 w-6 transition-colors ${filtersVisible ? 'text-primary-600' : 'text-gray-600'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-                    </svg>
-                </button>
-            </div>
-            {filtersVisible && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4 p-4 bg-gray-50 rounded-lg border animate-fade-in-down">
-                     <select 
-                        value={filterEstado}
-                        onChange={e => setFilterEstado(e.target.value)}
-                        className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                    >
-                        <option value="">Todos los Estados</option>
-                        {Object.values(EstadoEnvio).map(estado => <option key={estado} value={estado}>{estado}</option>)}
-                    </select>
-                    <select 
-                        value={filterAbono}
-                        onChange={e => setFilterAbono(e.target.value)}
-                        className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                    >
-                        <option value="">Todos los Abonos</option>
-                        {Object.values(AbonoEn).map(pago => <option key={pago} value={pago}>{pago}</option>)}
-                    </select>
-                    <select 
-                        value={filterPagoEn}
-                        onChange={e => setFilterPagoEn(e.target.value)}
-                        className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                    >
-                        <option value="">Todos los Pagos</option>
-                        {Object.values(PagoEn).map(pago => <option key={pago} value={pago}>{pago}</option>)}
-                    </select>
-                    <select 
-                        value={filterUser}
-                        onChange={e => setFilterUser(e.target.value)}
-                        className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                    >
-                        <option value="">Todos los Usuarios</option>
-                        {userList.map(user => <option key={user} value={user}>{user}</option>)}
-                    </select>
-                </div>
-            )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+          <input
+            ref={searchInputRef}
+            type="text"
+            placeholder="Buscar por N°, nombre, dirección..."
+            value={searchTerm}
+            onChange={e => setSearchTerm(e.target.value)}
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors sm:col-span-2 lg:col-span-2"
+          />
+          <select 
+            value={filterEstado}
+            onChange={e => setFilterEstado(e.target.value)}
+            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+          >
+            <option value="">Todos los Estados</option>
+            {Object.values(EstadoEnvio).map(estado => <option key={estado} value={estado}>{estado}</option>)}
+          </select>
+          <select 
+            value={filterAbono}
+            onChange={e => setFilterAbono(e.target.value)}
+            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+          >
+            <option value="">Todos los Abonos</option>
+            {Object.values(AbonoEn).map(pago => <option key={pago} value={pago}>{pago}</option>)}
+          </select>
+          <select 
+            value={filterUser}
+            onChange={e => setFilterUser(e.target.value)}
+            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+          >
+            <option value="">Todos los Usuarios</option>
+            {userList.map(user => <option key={user} value={user}>{user}</option>)}
+          </select>
         </div>
 
         <EncomiendaList
@@ -273,15 +251,26 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
 
       </div>
 
-      <button
-        onClick={() => handleOpenModal()}
-        className="fixed bottom-8 right-8 bg-primary-500 text-white rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300"
-        aria-label="Nueva Encomienda"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-        </svg>
-      </button>
+      <div className="fixed bottom-8 right-8 flex flex-col-reverse sm:flex-row items-center gap-3">
+        <button
+          onClick={handleSearchFocus}
+          className="bg-white text-gray-800 rounded-full w-12 h-12 flex items-center justify-center shadow-lg hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300"
+          aria-label="Buscar Encomienda"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </button>
+        <button
+          onClick={() => handleOpenModal()}
+          className="bg-primary-500 text-white rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300"
+          aria-label="Nueva Encomienda"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+          </svg>
+        </button>
+      </div>
 
       {isModalOpen && (
         <EncomiendaForm

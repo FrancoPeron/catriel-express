@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, ReactNode, useCallback } from 'reac
 import { Encomienda, EstadoEnvio, Firma, AbonoEn, PagoEn } from '../types';
 import { deleteEncomienda, updateEncomienda, updateEncomiendaStatus } from '../services/encomiendaService';
 import { useAuth } from '../hooks/useAuth';
-import SignaturePad from './SignaturePad';
+import SignaturePad, { SignaturePadRef } from './SignaturePad';
 import Modal from './Modal';
 import { generatePdfFromTemplate } from '../services/pdfService';
 import { updateEncomiendaFirma } from '../services/encomiendaService';
@@ -47,7 +47,7 @@ const EncomiendaDetailModal: React.FC<{
                             <InfoField label="Teléfono" value={encomienda.remitenteTelefono} />
                         </div>
                     </div>
-                    <div className="border-t border-gray-200 mt-6 pt-6 md:border-t-0 md:mt-0 md:pt-0 md:border-l md:pl-8">
+                    <div className="md:border-l md:border-gray-200 md:pl-8">
                         <h4 className="text-xl font-semibold text-gray-800 mb-3">Destinatario</h4>
                         <div className="space-y-4">
                             <InfoField label="Nombre y Apellido" value={encomienda.destinatario} />
@@ -139,6 +139,7 @@ const EncomiendaList: React.FC<{
   const [detailModalEncomienda, setDetailModalEncomienda] = useState<Encomienda | null>(null);
   const [abonoDestino, setAbonoDestino] = useState<AbonoEn>(AbonoEn.Efectivo);
   const [aclaracion, setAclaracion] = useState('');
+  const deliverySignaturePadRef = useRef<SignaturePadRef>(null);
 
   const handleDelete = async (id: string) => {
     if (window.confirm('¿Estás seguro de que quieres eliminar esta encomienda?')) {
@@ -192,9 +193,20 @@ const EncomiendaList: React.FC<{
   };
 
 
-  const handleSaveFirmaRecibo = useCallback(async (dataUrl: string) => {
-    if (!currentEncomienda || !currentEncomienda.id) return;
+  const handleConfirmDeliveryWithSignature = useCallback(async () => {
+    if (!currentEncomienda || !currentEncomienda.id || !deliverySignaturePadRef.current) return;
     
+    if (deliverySignaturePadRef.current.isEmpty()) {
+        alert("La firma es obligatoria para confirmar la entrega.");
+        return;
+    }
+    
+    const dataUrl = deliverySignaturePadRef.current.toDataURL();
+    if (!dataUrl) {
+      alert("No se pudo obtener la firma. Intente nuevamente.");
+      return;
+    }
+
     const finalAclaracion = aclaracion.trim() || currentEncomienda.destinatario;
 
     const newFirma: Firma = {
@@ -325,7 +337,7 @@ const EncomiendaList: React.FC<{
                     {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
                 </p>
               </div>
-              <div className="flex items-center gap-4 self-start sm:self-auto">
+              <div className="flex items-center gap-4 self-end sm:self-auto">
                  <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
               </div>
             </div>
@@ -363,9 +375,19 @@ const EncomiendaList: React.FC<{
         </div>
       </Modal>
 
-      <Modal isOpen={isFirmaModalOpen} onClose={() => setIsFirmaModalOpen(false)} title="Firma de Recibo">
+      <Modal 
+        isOpen={isFirmaModalOpen} 
+        onClose={() => setIsFirmaModalOpen(false)} 
+        title="Firma de Recibo"
+        footer={
+            <div className="flex justify-end gap-4">
+                <button type="button" onClick={() => setIsFirmaModalOpen(false)} className="bg-gray-200 text-gray-800 font-bold py-2 px-5 rounded-lg hover:bg-gray-300">Cancelar</button>
+                <button type="button" onClick={handleConfirmDeliveryWithSignature} className="bg-primary-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-primary-600">Confirmar Entrega</button>
+            </div>
+        }
+      >
           <div className="p-4 space-y-4">
-              <SignaturePad onSave={handleSaveFirmaRecibo} />
+              <SignaturePad ref={deliverySignaturePadRef} />
               <input 
                 type="text"
                 placeholder="Aclaración de quien recibe"

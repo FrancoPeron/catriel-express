@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { useRef, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
 
 declare global {
   interface Window {
@@ -6,11 +6,13 @@ declare global {
   }
 }
 
-interface SignaturePadProps {
-  onSave: (dataUrl: string) => void;
+export interface SignaturePadRef {
+    isEmpty: () => boolean;
+    toDataURL: () => string | null;
+    clear: () => void;
 }
 
-const SignaturePadComponent: React.FC<SignaturePadProps> = ({ onSave }) => {
+const SignaturePadComponent = forwardRef<SignaturePadRef, {}>((props, ref) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const signaturePadRef = useRef<any>(null);
   const signatureDataRef = useRef<string | null>(null);
@@ -64,6 +66,22 @@ const SignaturePadComponent: React.FC<SignaturePadProps> = ({ onSave }) => {
     }
   }, [resizeCanvas]);
   
+  useImperativeHandle(ref, () => ({
+    isEmpty: () => signaturePadRef.current?.isEmpty() ?? true,
+    toDataURL: () => {
+        if (signaturePadRef.current && !signaturePadRef.current.isEmpty()) {
+            return signaturePadRef.current.toDataURL('image/png');
+        }
+        return null;
+    },
+    clear: () => {
+        if (signaturePadRef.current) {
+            signaturePadRef.current.clear();
+            signatureDataRef.current = null;
+        }
+    },
+  }));
+
   const handleClear = useCallback(() => {
     if (signaturePadRef.current) {
       signaturePadRef.current.clear();
@@ -71,26 +89,24 @@ const SignaturePadComponent: React.FC<SignaturePadProps> = ({ onSave }) => {
     }
   }, []);
 
-  const handleSave = useCallback(() => {
-    if (signaturePadRef.current && !signaturePadRef.current.isEmpty()) {
-      const dataUrl = signaturePadRef.current.toDataURL('image/png');
-      onSave(dataUrl);
-    } else {
-      alert("La firma no puede estar vacía.");
-    }
-  }, [onSave]);
-
   return (
-    <div>
+    <div className="relative">
       <div className="border border-gray-300 rounded-md w-full h-80 bg-white">
         <canvas ref={canvasRef} className="w-full h-full"></canvas>
       </div>
-      <div className="flex justify-end gap-4 mt-4">
-        <button type="button" onClick={handleClear} className="bg-gray-200 text-gray-800 font-bold py-2 px-5 rounded-lg hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400 transition-all duration-300">Limpiar</button>
-        <button type="button" onClick={handleSave} className="bg-primary-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300">Guardar Firma</button>
-      </div>
+       <button
+            type="button"
+            onClick={handleClear}
+            className="absolute top-2 right-2 bg-gray-600 bg-opacity-50 text-white rounded-full w-9 h-9 flex items-center justify-center hover:bg-opacity-75 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-gray-400 transition-all duration-300"
+            title="Limpiar firma"
+            aria-label="Limpiar firma"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
     </div>
   );
-};
+});
 
 export default React.memo(SignaturePadComponent);
