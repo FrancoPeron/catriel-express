@@ -196,7 +196,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
       <div className="bg-slate-100 sm:bg-white p-4 sm:p-6 sm:rounded-2xl sm:shadow-lg">
         {/* Filters and Search */}
         <div className="mb-8 space-y-4">
-            <div className="flex flex-col sm:flex-row gap-4">
+            <div className="flex gap-4">
                 <input
                     ref={searchInputRef}
                     type="text"

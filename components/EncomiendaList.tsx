@@ -337,7 +337,7 @@ const EncomiendaList: React.FC<{
                     {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
                 </p>
               </div>
-              <div className="flex items-center gap-4 self-end sm:self-auto">
+              <div className="flex items-center gap-4 self-start sm:self-auto">
                  <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
               </div>
             </div>
