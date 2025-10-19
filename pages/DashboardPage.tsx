@@ -34,19 +34,13 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
 
       offlineQueue.forEach(action => {
         if (action.type === 'CREATE') {
-            // FIX: Reconstruct Firestore Timestamp from plain object stored in localStorage
-            const payloadFecha = action.payload.fechaCreacion;
-            const fechaCreacionObj = (payloadFecha && typeof payloadFecha === 'object' && 'seconds' in payloadFecha)
-                ? new firebase.firestore.Timestamp((payloadFecha as any).seconds, (payloadFecha as any).nanoseconds)
-                : { toDate: () => new Date() }; // Fallback
-
             const offlineEncomienda: Encomienda = {
                 ...action.payload,
                 id: action.tempId,
                 isOffline: true,
                 estado: EstadoEnvio.Sincronizando,
                 numeroComprobante: 0, // Placeholder
-                fechaCreacion: fechaCreacionObj, // Use the reconstructed object
+                fechaCreacion: action.payload.fechaCreacion,
             };
             offlineDataMap.set(action.tempId, offlineEncomienda);
         } else if (action.type === 'UPDATE' && action.payload.id) {
@@ -69,7 +63,22 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
           return e;
       });
 
-      setEncomiendas([...Array.from(offlineDataMap.values()), ...combinedData]);
+      const finalData = [...Array.from(offlineDataMap.values()), ...combinedData];
+
+      // FIX: Robustly reconstruct Timestamp objects from plain JS objects from localStorage.
+      // This prevents the "x.fechaCreacion.toDate is not a function" crash.
+      const hydratedData = finalData.map(e => {
+        // Check if fechaCreacion is a plain object from JSON.parse and needs reconstruction
+        if (e.fechaCreacion && typeof e.fechaCreacion.seconds === 'number' && typeof e.fechaCreacion.nanoseconds === 'number' && typeof e.fechaCreacion.toDate !== 'function') {
+            return {
+                ...e,
+                fechaCreacion: new firebase.firestore.Timestamp(e.fechaCreacion.seconds, e.fechaCreacion.nanoseconds)
+            };
+        }
+        return e;
+      });
+
+      setEncomiendas(hydratedData);
       setLoading(false);
     } catch (error) {
       console.error("Error fetching encomiendas:", error);
