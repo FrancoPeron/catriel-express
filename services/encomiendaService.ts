@@ -62,6 +62,9 @@ export const addEncomienda = async (encomienda: Omit<Encomienda, 'id' | 'numeroC
     numeroComprobante: newNumeroComprobante,
   };
 
+  // FIX: Remove undefined fields before sending to Firestore
+  Object.keys(encomiendaConNumero).forEach(key => (encomiendaConNumero as any)[key] === undefined && delete (encomiendaConNumero as any)[key]);
+
   const docRef = await encomiendasCollection.add(encomiendaConNumero);
   return docRef.id;
 };
@@ -84,6 +87,8 @@ export const updateEncomienda = async (id: string, data: Partial<Encomienda>): P
     }
     return;
   }
+  // FIX: Remove undefined fields before sending to Firestore
+  Object.keys(data).forEach(key => (data as any)[key] === undefined && delete (data as any)[key]);
   return encomiendasCollection.doc(id).update(data);
 };
 
@@ -125,11 +130,16 @@ export const syncOfflineChanges = async (): Promise<void> => {
     }
 
     console.log(`Syncing ${queue.length} offline changes...`);
+    
+    // We create a copy to iterate over, so we can modify the original queue if an error occurs
+    const queueToProcess = [...queue]; 
+    let processedCount = 0;
 
-    for (const action of queue) {
+    for (const action of queueToProcess) {
         try {
             switch (action.type) {
                 case 'CREATE':
+                    // We call the online version directly
                     await addEncomienda(action.payload);
                     break;
                 case 'UPDATE':
@@ -139,11 +149,12 @@ export const syncOfflineChanges = async (): Promise<void> => {
                     await deleteEncomienda(action.payload.id);
                     break;
             }
+            processedCount++;
         } catch (error) {
             console.error("Failed to sync action, stopping sync to prevent data loss:", action, error);
-            // Re-save the remaining queue if one action fails
-            const failedIndex = queue.findIndex(a => a === action);
-            saveOfflineQueue(queue.slice(failedIndex));
+            // Remove successfully processed actions from the beginning of the original queue
+            const remainingQueue = getOfflineQueue().slice(processedCount);
+            saveOfflineQueue(remainingQueue);
             throw new Error("Sync failed for one or more items.");
         }
     }

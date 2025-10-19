@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { db } from '../firebase';
 import { Encomienda, EstadoEnvio, AbonoEn } from '../types';
 import EncomiendaList from '../components/EncomiendaList';
 import EncomiendaForm from '../components/EncomiendaForm';
 import Spinner from '../components/Spinner';
 import { getEncomiendas, getOfflineQueue } from '../services/encomiendaService';
+import firebase from 'firebase/compat/app';
 
 const ITEMS_PER_PAGE = 15;
 
@@ -34,13 +34,19 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
 
       offlineQueue.forEach(action => {
         if (action.type === 'CREATE') {
+            // FIX: Reconstruct Firestore Timestamp from plain object stored in localStorage
+            const payloadFecha = action.payload.fechaCreacion;
+            const fechaCreacionObj = (payloadFecha && typeof payloadFecha === 'object' && 'seconds' in payloadFecha)
+                ? new firebase.firestore.Timestamp((payloadFecha as any).seconds, (payloadFecha as any).nanoseconds)
+                : { toDate: () => new Date() }; // Fallback
+
             const offlineEncomienda: Encomienda = {
                 ...action.payload,
                 id: action.tempId,
                 isOffline: true,
                 estado: EstadoEnvio.Sincronizando,
                 numeroComprobante: 0, // Placeholder
-                fechaCreacion: { toDate: () => new Date() }, // Mock for sorting
+                fechaCreacion: fechaCreacionObj, // Use the reconstructed object
             };
             offlineDataMap.set(action.tempId, offlineEncomienda);
         } else if (action.type === 'UPDATE' && action.payload.id) {
