@@ -63,9 +63,11 @@ export const seedDatabase = async () => {
             precio: getRandomInt(3000, 15000),
             estado: status,
             recibioUsuario: getRandom(users),
-            entregoUsuario: status === EstadoEnvio.Entregado ? getRandom(users) : undefined,
-            // Firms will be empty for seeded data
         };
+
+        if (status === EstadoEnvio.Entregado) {
+            encomienda.entregoUsuario = getRandom(users);
+        }
 
         const newDocRef = encomiendasCollection.doc();
         batch.set(newDocRef, encomienda);

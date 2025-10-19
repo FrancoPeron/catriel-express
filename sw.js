@@ -1,4 +1,4 @@
-const CACHE_NAME = 'catriel-express-cache-v3';
+const CACHE_NAME = 'catriel-express-cache-v4';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -25,6 +25,7 @@ const urlsToCache = [
 
 // Install event: open cache and add app shell files
 self.addEventListener('install', event => {
+  self.skipWaiting(); // Force the new service worker to activate immediately
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => {
@@ -54,54 +55,55 @@ self.addEventListener('activate', event => {
       return Promise.all(
         cacheNames.map(cacheName => {
           if (cacheWhitelist.indexOf(cacheName) === -1) {
+            console.log('Deleting old cache:', cacheName);
             return caches.delete(cacheName);
           }
         })
       );
-    })
+    }).then(() => self.clients.claim()) // Take control of all open clients
   );
 });
 
-// Fetch event: serve from cache first, then network
+// Fetch event: Stale-while-revalidate with offline fallback
 self.addEventListener('fetch', event => {
-    // We only want to cache GET requests.
-    if (event.request.method !== 'GET') {
+    // Ignore non-GET requests and requests to Firebase/Google APIs.
+    if (
+        event.request.method !== 'GET' ||
+        event.request.url.includes('firestore.googleapis.com') ||
+        event.request.url.includes('google.com/recaptcha') ||
+        event.request.url.includes('googleapis.com/identitytoolkit')
+    ) {
         return;
     }
 
-    // For Firebase and Google APIs, always go to the network.
-    if (event.request.url.includes('firestore.googleapis.com') || event.request.url.includes('google.com/recaptcha') || event.request.url.includes('googleapis.com/identitytoolkit')) {
-        return;
-    }
-    
     event.respondWith(
-        caches.match(event.request)
-        .then(response => {
-            // Cache hit - return response
-            if (response) {
-              return response;
-            }
+        caches.open(CACHE_NAME).then(async (cache) => {
+            // 1. Try to get the response from the cache first.
+            const cachedResponse = await cache.match(event.request);
+            
+            // 2. In parallel, try to fetch from the network.
+            const networkResponsePromise = fetch(event.request)
+                .then(networkResponse => {
+                    // If the fetch is successful, update the cache.
+                    if (networkResponse && networkResponse.ok) {
+                        cache.put(event.request, networkResponse.clone());
+                    }
+                    return networkResponse;
+                })
+                .catch(() => {
+                    // If the network fails and it's a navigation request,
+                    // serve the main app page from the cache as a fallback.
+                    if (event.request.mode === 'navigate') {
+                        return cache.match('/index.html');
+                    }
+                    // For other failed requests, there's no specific fallback.
+                    return null;
+                });
 
-            // Not in cache, clone the request, fetch from network, and cache the response
-            const fetchRequest = event.request.clone();
-
-            return fetch(fetchRequest).then(
-              response => {
-                // Check if we received a valid response to cache
-                if(!response || response.status !== 200 || (response.type !== 'basic' && response.type !== 'cors')) {
-                   return response;
-                }
-
-                const responseToCache = response.clone();
-
-                caches.open(CACHE_NAME)
-                  .then(cache => {
-                    cache.put(event.request, responseToCache);
-                  });
-
-                return response;
-              }
-            );
+            // 3. Return the cached response if it exists, otherwise wait for the network response.
+            // This ensures the app loads instantly from cache while updating in the background,
+            // and provides a reliable offline fallback.
+            return cachedResponse || networkResponsePromise;
         })
     );
 });
