@@ -306,30 +306,8 @@ const EncomiendaForm: React.FC<{
         }
     };
 
-    return (
-    <>
-    <Modal isOpen={isOpen} onClose={onClose} title={encomienda ? 'Editar Encomienda' : 'Nueva Encomienda'}>
-      <div className="flex flex-col h-full">
-        {/* Progress Bar */}
-        <div className="mb-6">
-            <div className="flex justify-between mb-1">
-                {steps.map((step, index) => (
-                    <span key={step} className={`text-xs font-semibold ${index <= currentStep ? 'text-primary-600' : 'text-gray-400'}`}>
-                        {step}
-                    </span>
-                ))}
-            </div>
-            <div className="w-full bg-gray-200 rounded-full h-2.5">
-                <div className="bg-primary-500 h-2.5 rounded-full transition-all duration-500" style={{ width: `${(currentStep / (steps.length - 1)) * 100}%` }}></div>
-            </div>
-        </div>
-        
-        <div className="flex-grow min-h-[450px] pb-8">
-            {renderStepContent()}
-        </div>
-
-        {/* Navigation */}
-        <div className="flex justify-between gap-4 pt-6 mt-6 border-t">
+    const renderFooter = () => (
+        <div className="flex justify-between gap-4">
           <button type="button" onClick={prevStep} className="bg-gray-200 text-gray-800 font-bold py-2 px-5 rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed" disabled={currentStep === 0}>
             Anterior
           </button>
@@ -344,9 +322,30 @@ const EncomiendaForm: React.FC<{
               </button>
           )}
         </div>
-      </div>
-    </Modal>
-    </>
+    );
+
+    return (
+        <Modal isOpen={isOpen} onClose={onClose} title={encomienda ? 'Editar Encomienda' : 'Nueva Encomienda'} footer={renderFooter()}>
+            <div>
+                {/* Progress Bar */}
+                <div className="mb-6">
+                    <div className="flex justify-between mb-1">
+                        {steps.map((step, index) => (
+                            <span key={step} className={`text-xs font-semibold ${index <= currentStep ? 'text-primary-600' : 'text-gray-400'}`}>
+                                {step}
+                            </span>
+                        ))}
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-2.5">
+                        <div className="bg-primary-500 h-2.5 rounded-full transition-all duration-500" style={{ width: `${(currentStep / (steps.length - 1)) * 100}%` }}></div>
+                    </div>
+                </div>
+                
+                <div className="min-h-[450px] pb-8">
+                    {renderStepContent()}
+                </div>
+            </div>
+        </Modal>
   );
 };
 

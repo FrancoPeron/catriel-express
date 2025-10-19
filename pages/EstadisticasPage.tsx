@@ -5,6 +5,7 @@ import Spinner from '../components/Spinner';
 import { exportToExcel } from '../services/excelService';
 import { useAuth } from '../hooks/useAuth';
 import { getAllUsers, updateUserRole, toggleUserBlockStatus, softDeleteUser } from '../services/userService';
+import firebase from 'firebase/compat/app';
 
 const UserManagementSection: React.FC = () => {
     const { user: currentUser } = useAuth();
@@ -158,7 +159,17 @@ const EstadisticasPage: React.FC = () => {
         // Set limit to 0 to fetch all encomiendas for accurate stats
         getEncomiendas(0)
             .then(data => {
-                setEncomiendas(data);
+                const hydratedData = data.map(e => {
+                    // Check if fechaCreacion is a plain object from JSON.parse and needs reconstruction
+                    if (e.fechaCreacion && typeof e.fechaCreacion.seconds === 'number' && typeof e.fechaCreacion.nanoseconds === 'number' && typeof e.fechaCreacion.toDate !== 'function') {
+                        return {
+                            ...e,
+                            fechaCreacion: new firebase.firestore.Timestamp(e.fechaCreacion.seconds, e.fechaCreacion.nanoseconds)
+                        };
+                    }
+                    return e;
+                });
+                setEncomiendas(hydratedData);
                 setLoading(false);
             })
             .catch(error => {
