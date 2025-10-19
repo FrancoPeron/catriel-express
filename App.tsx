@@ -6,8 +6,6 @@ import EstadisticasPage from './pages/EstadisticasPage';
 import Navbar from './components/Navbar';
 import Spinner from './components/Spinner';
 import { seedDatabase } from './services/seedService';
-import { UserProfile } from './types';
-import { getUserProfile, handleUserProfileCreation } from './services/userService';
 import { syncOfflineChanges } from './services/encomiendaService';
 
 export enum Page {
@@ -22,12 +20,9 @@ const OfflineBanner = () => (
 );
 
 const App: React.FC = () => {
-  const { user, loading, logout, setUserProfile, isAdmin } = useAuth();
-  const [internalLoading, setInternalLoading] = useState(true);
-  const [authedUser, setAuthedUser] = useState<any | null>(null);
+  const { user, userProfile, loading, isAdmin } = useAuth();
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [isSyncing, setIsSyncing] = useState(false);
-
   const [currentPage, setCurrentPage] = useState<Page>(Page.Dashboard);
   const seedAttempted = useRef(false);
 
@@ -36,8 +31,6 @@ const App: React.FC = () => {
         setIsSyncing(true);
         try {
             await syncOfflineChanges();
-            // TODO: Add a mechanism to notify children components about the sync completion
-            // For now, a simple alert or console log might suffice.
             console.log("Sincronización completada.");
         } catch (error) {
             console.error("Error durante la sincronización:", error);
@@ -58,8 +51,10 @@ const App: React.FC = () => {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     
-    // Initial sync check on load
-    handleSync();
+    // Initial sync check on load if online
+    if (navigator.onLine) {
+      handleSync();
+    }
 
     return () => {
         window.removeEventListener('online', handleOnline);
@@ -68,43 +63,17 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!loading) {
-      if (user) {
-        handleUserProfileCreation(user, ['francomatiasperon@gmail.com'])
-          .then(() => getUserProfile(user.uid))
-          .then(async (userProfile: UserProfile | null) => {
-            if (userProfile && (userProfile.isBlocked || userProfile.isDeleted)) {
-              alert('Tu cuenta ha sido bloqueada o eliminada. Contacta a un administrador.');
-              await logout();
-              setAuthedUser(null);
-              setUserProfile(null);
-            } else {
-              setAuthedUser(user);
-              setUserProfile(userProfile);
-              if (!seedAttempted.current) {
-                seedAttempted.current = true;
-                seedDatabase().catch(console.error);
-              }
-            }
-          })
-          .catch(async (err) => {
-             console.error("Error processing user profile:", err);
-             await logout();
-             setUserProfile(null);
-          })
-          .finally(() => setInternalLoading(false));
-      } else {
-        setAuthedUser(null);
-        setUserProfile(null);
-        setInternalLoading(false);
-      }
+    // Seeding logic, now depends on userProfile to ensure role is known
+    if (userProfile && !seedAttempted.current) {
+        seedAttempted.current = true;
+        seedDatabase().catch(console.error);
     }
-  }, [user, loading, logout, setUserProfile]);
+  }, [userProfile]);
 
 
   useEffect(() => {
     setCurrentPage(Page.Dashboard);
-  }, [authedUser]);
+  }, [user]);
 
   useEffect(() => {
     switch (currentPage) {
@@ -121,7 +90,7 @@ const App: React.FC = () => {
     }
   }, [currentPage, isAdmin]);
 
-  if (loading || internalLoading) {
+  if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-slate-100">
         <Spinner />
@@ -129,7 +98,7 @@ const App: React.FC = () => {
     );
   }
 
-  if (!authedUser) {
+  if (!user || !userProfile) {
     return <LoginPage />;
   }
 

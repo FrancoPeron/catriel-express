@@ -15,23 +15,30 @@ const SignaturePadComponent: React.FC<SignaturePadProps> = ({ onSave }) => {
   const signaturePadRef = useRef<any>(null);
 
   const resizeCanvas = useCallback(() => {
-    if (canvasRef.current) {
-      const canvas = canvasRef.current;
-      const ratio = Math.max(window.devicePixelRatio || 1, 1);
-      const { offsetWidth, offsetHeight } = canvas;
-
-      if (offsetWidth > 0 && offsetHeight > 0) {
-        canvas.width = offsetWidth * ratio;
-        canvas.height = offsetHeight * ratio;
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.scale(ratio, ratio);
-        }
+    if (canvasRef.current && signaturePadRef.current) {
+        const canvas = canvasRef.current;
+        const signaturePad = signaturePadRef.current;
         
-        if (signaturePadRef.current) {
-          signaturePadRef.current.clear();
+        // Store signature data if it exists
+        const data = signaturePad.isEmpty() ? null : signaturePad.toDataURL();
+
+        const ratio = Math.max(window.devicePixelRatio || 1, 1);
+        const { offsetWidth, offsetHeight } = canvas;
+
+        if (offsetWidth > 0 && offsetHeight > 0) {
+            canvas.width = offsetWidth * ratio;
+            canvas.height = offsetHeight * ratio;
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+                ctx.scale(ratio, ratio);
+            }
+            
+            // Clear and redraw
+            signaturePad.clear();
+            if (data) {
+                signaturePad.fromDataURL(data);
+            }
         }
-      }
     }
   }, []);
 

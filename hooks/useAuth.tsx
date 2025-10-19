@@ -1,9 +1,11 @@
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import firebase from 'firebase/compat/app';
 import { auth, googleProvider } from '../firebase';
 import { UserProfile } from '../types';
+import { getUserProfile, handleUserProfileCreation } from '../services/userService';
 
+const USER_PROFILE_KEY = 'catriel-express-user-profile';
 
 interface AuthContextType {
   user: firebase.User | null;
@@ -19,16 +21,75 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<firebase.User | null>(null);
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [userProfile, setInternalUserProfile] = useState<UserProfile | null>(() => {
+    try {
+        const item = window.localStorage.getItem(USER_PROFILE_KEY);
+        return item ? JSON.parse(item) : null;
+    } catch (error) {
+        console.warn("Error reading user profile from localStorage", error);
+        return null;
+    }
+  });
   const [loading, setLoading] = useState(true);
 
+  const setUserProfile = useCallback((profile: UserProfile | null) => {
+    setInternalUserProfile(profile);
+    if (profile) {
+        localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
+    } else {
+        localStorage.removeItem(USER_PROFILE_KEY);
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await auth.signOut();
+    } catch (error) {
+      console.error("Error signing out:", error);
+    }
+  }, []);
+
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((firebaseUser) => {
-        setUser(firebaseUser);
-        setLoading(false);
+    const unsubscribe = auth.onAuthStateChanged(async (firebaseUser) => {
+        if (firebaseUser) {
+            setUser(firebaseUser);
+            // Immediately use cached profile if available, for offline startup
+            const cachedProfileStr = localStorage.getItem(USER_PROFILE_KEY);
+            if (cachedProfileStr) {
+                const cachedProfile = JSON.parse(cachedProfileStr);
+                if (cachedProfile.uid === firebaseUser.uid) {
+                    setInternalUserProfile(cachedProfile);
+                } else {
+                    setUserProfile(null); // Mismatch, clear it
+                }
+            }
+            
+            // If online, fetch latest profile from Firestore
+            if (navigator.onLine) {
+                try {
+                    await handleUserProfileCreation(firebaseUser, ['francomatiasperon@gmail.com']);
+                    const freshProfile = await getUserProfile(firebaseUser.uid);
+
+                    if (freshProfile && (freshProfile.isBlocked || freshProfile.isDeleted)) {
+                        alert('Tu cuenta ha sido bloqueada o eliminada. Contacta a un administrador.');
+                        await logout();
+                    } else {
+                        setUserProfile(freshProfile);
+                    }
+                } catch (err) {
+                    console.error("Error fetching user profile, using cached data if available.", err);
+                }
+            }
+            setLoading(false);
+        } else {
+            // User is signed out
+            setUser(null);
+            setUserProfile(null);
+            setLoading(false);
+        }
     });
     return unsubscribe;
-  }, []);
+  }, [setUserProfile, logout]);
 
   const login = async () => {
     try {
@@ -37,15 +98,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       console.error("Error during Google sign-in:", error);
     }
   };
-
-  const logout = async () => {
-    try {
-      await auth.signOut();
-    } catch (error) {
-      console.error("Error signing out:", error);
-    }
-  };
-
+  
   const isAdmin = userProfile?.role === 'Admin';
   const value = { user, userProfile, setUserProfile, isAdmin, loading, login, logout };
 
