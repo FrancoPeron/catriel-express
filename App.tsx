@@ -20,7 +20,7 @@ const OfflineBanner = () => (
 );
 
 const App: React.FC = () => {
-  const { user, userProfile, loading, isAdmin } = useAuth();
+  const { userProfile, loading, isAdmin } = useAuth();
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [isSyncing, setIsSyncing] = useState(false);
   const [currentPage, setCurrentPage] = useState<Page>(Page.Dashboard);
@@ -73,7 +73,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(Page.Dashboard);
-  }, [user]);
+  }, [userProfile]); // Depend on userProfile change to reset page
 
   useEffect(() => {
     switch (currentPage) {
@@ -98,7 +98,7 @@ const App: React.FC = () => {
     );
   }
 
-  if (!user || !userProfile) {
+  if (!userProfile) {
     return <LoginPage />;
   }
 

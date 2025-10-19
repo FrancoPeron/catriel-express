@@ -13,14 +13,17 @@ interface SignaturePadProps {
 const SignaturePadComponent: React.FC<SignaturePadProps> = ({ onSave }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const signaturePadRef = useRef<any>(null);
+  const signatureDataRef = useRef<string | null>(null);
 
   const resizeCanvas = useCallback(() => {
     if (canvasRef.current && signaturePadRef.current) {
         const canvas = canvasRef.current;
         const signaturePad = signaturePadRef.current;
         
-        // Store signature data if it exists
-        const data = signaturePad.isEmpty() ? null : signaturePad.toDataURL();
+        // Store signature data if it exists before resizing
+        if (!signaturePad.isEmpty()) {
+          signatureDataRef.current = signaturePad.toDataURL();
+        }
 
         const ratio = Math.max(window.devicePixelRatio || 1, 1);
         const { offsetWidth, offsetHeight } = canvas;
@@ -33,10 +36,10 @@ const SignaturePadComponent: React.FC<SignaturePadProps> = ({ onSave }) => {
                 ctx.scale(ratio, ratio);
             }
             
-            // Clear and redraw
+            // Clear and redraw from saved data
             signaturePad.clear();
-            if (data) {
-                signaturePad.fromDataURL(data);
+            if (signatureDataRef.current) {
+                signaturePad.fromDataURL(signatureDataRef.current);
             }
         }
     }
@@ -64,6 +67,7 @@ const SignaturePadComponent: React.FC<SignaturePadProps> = ({ onSave }) => {
   const handleClear = useCallback(() => {
     if (signaturePadRef.current) {
       signaturePadRef.current.clear();
+      signatureDataRef.current = null; // Also clear the saved data
     }
   }, []);
 

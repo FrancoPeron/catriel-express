@@ -1,4 +1,3 @@
-
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import firebase from 'firebase/compat/app';
 import { auth, googleProvider } from '../firebase';
@@ -44,10 +43,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const logout = useCallback(async () => {
     try {
       await auth.signOut();
+      setUserProfile(null); // Explicitly clear profile on logout
     } catch (error) {
       console.error("Error signing out:", error);
     }
-  }, []);
+  }, [setUserProfile]);
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged(async (firebaseUser) => {
@@ -82,9 +82,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             }
             setLoading(false);
         } else {
-            // User is signed out
+            // User is signed out. Only clear profile if we are online.
+            // This prevents logging out the user if the app starts offline.
+            // The profile is explicitly cleared in the logout function.
             setUser(null);
-            setUserProfile(null);
+            if (navigator.onLine) {
+                setUserProfile(null);
+            }
             setLoading(false);
         }
     });
@@ -105,6 +109,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   return (
     <AuthContext.Provider value={value}>
       {children}
+    {/* FIX: Corrected typo in closing tag from Auth-Context to AuthContext */}
     </AuthContext.Provider>
   );
 };

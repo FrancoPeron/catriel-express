@@ -15,11 +15,112 @@ const InfoField = ({ label, value }: { label: string, value: ReactNode }) => (
 );
 
 const ActionButton = ({ onClick, children, text, className, disabled, title }: { onClick: () => void | Promise<void>; children?: ReactNode; text: string; className?: string; disabled?: boolean; title?: string }) => (
-  <button onClick={onClick} disabled={disabled} title={title} className={`w-full md:w-auto flex items-center justify-center gap-2 px-4 py-3 text-base font-semibold rounded-lg hover:brightness-95 active:brightness-90 disabled:opacity-50 disabled:cursor-not-allowed transition-none ${className}`}>
+  <button onClick={onClick} disabled={disabled} title={title} className={`w-full md:w-auto flex items-center justify-center gap-2 px-4 py-3 text-base font-semibold rounded-lg hover:brightness-95 active:brightness-90 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 ${className}`}>
       {children}
       <span>{text}</span>
   </button>
 );
+
+const EncomiendaDetailModal: React.FC<{
+    encomienda: Encomienda;
+    onClose: () => void;
+    onEdit: (encomienda: Encomienda) => void;
+    onStatusChange: (id: string, newStatus: EstadoEnvio) => Promise<void>;
+    onConfirmDelivery: (encomienda: Encomienda) => void;
+    onShare: (encomienda: Encomienda) => Promise<void>;
+    onDelete: (id: string) => Promise<void>;
+    isAdmin: boolean;
+}> = ({ encomienda, onClose, onEdit, onStatusChange, onConfirmDelivery, onShare, onDelete, isAdmin }) => {
+    return (
+        <Modal 
+            isOpen={!!encomienda} 
+            onClose={onClose} 
+            title={`Encomienda N° ${encomienda.numeroComprobante > 0 ? encomienda.numeroComprobante : 'Pendiente'}`}
+        >
+            <div className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
+                    <div>
+                        <h4 className="text-xl font-semibold text-gray-800 mb-3">Remitente</h4>
+                        <div className="space-y-4">
+                            <InfoField label="Nombre y Apellido" value={encomienda.remitente} />
+                            <InfoField label="Domicilio" value={encomienda.remitenteDomicilio} />
+                            <InfoField label="Teléfono" value={encomienda.remitenteTelefono} />
+                        </div>
+                    </div>
+                    <div className="md:border-l md:border-gray-200 md:pl-8">
+                        <h4 className="text-xl font-semibold text-gray-800 mb-3">Destinatario</h4>
+                        <div className="space-y-4">
+                            <InfoField label="Nombre y Apellido" value={encomienda.destinatario} />
+                            <InfoField label="Domicilio" value={encomienda.domicilio} />
+                            <InfoField label="Teléfono" value={encomienda.destinatarioTelefono} />
+                        </div>
+                    </div>
+                </div>
+                
+                <div className="border-t border-gray-200 pt-5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                       <InfoField label="Dice Contener" value={encomienda.diceContener} />
+                       <InfoField label="Cantidad" value={encomienda.cantidad} />
+                       <InfoField label="Valor Declarado" value={`$${encomienda.valorDeclarado.toLocaleString('es-AR')}`} />
+                    </div>
+                </div>
+                
+                <div className="border-t border-gray-200 pt-5">
+                    <div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <InfoField label="Abono en" value={encomienda.abonoEn} />
+                            <InfoField label="Pago en" value={encomienda.pagoEn} />
+                            <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
+                            <InfoField label="Precio" value={<span className="font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
+                        </div>
+                    </div>
+                </div>
+                
+                <div className="border-t border-gray-200 pt-5">
+                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                        <InfoField label="Recibió" value={encomienda.recibioUsuario} />
+                        {encomienda.entregoUsuario && <InfoField label="Entregó" value={encomienda.entregoUsuario} />}
+                     </div>
+                </div>
+
+                <div className="border-t border-gray-200 pt-5">
+                    <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+                        <div className="w-full flex flex-col md:flex-row items-center gap-4 flex-wrap justify-center md:justify-start">
+                            {encomienda.estado === EstadoEnvio.EnCamino && (
+                                <ActionButton onClick={() => onStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} text="En Entrega" className="bg-blue-100 text-blue-800" title="Marcar en Entrega">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                                </ActionButton>
+                            )}
+                            {encomienda.estado === EstadoEnvio.EnEntrega && (
+                                <ActionButton onClick={() => onStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} text="En Camino" className="bg-yellow-100 text-yellow-800" title="Marcar en Camino">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13" /><polygon points="16 8 20 8 23 11 23 16 16 16 16 8" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" /></svg>
+                                </ActionButton>
+                            )}
+                            {(encomienda.estado === EstadoEnvio.EnCamino || encomienda.estado === EstadoEnvio.EnEntrega) && (
+                                <ActionButton onClick={() => onConfirmDelivery(encomienda)} text="Entregar" className="bg-green-100 text-green-800" title="Confirmar Entrega">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
+                                </ActionButton>
+                            )}
+                            <ActionButton onClick={() => onShare(encomienda)} text="Comprobante" className="bg-gray-100 text-gray-800" title="Compartir o Descargar Comprobante" disabled={encomienda.isOffline}>
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" /></svg>
+                            </ActionButton>
+                        </div>
+                        <div className="w-full border-t border-gray-200 md:hidden my-3"></div>
+                        <div className="w-full flex flex-col md:flex-row items-center gap-4 flex-wrap justify-center md:justify-end">
+                            <ActionButton onClick={() => onEdit(encomienda)} text="Editar" className="bg-gray-100 text-gray-800" disabled={(encomienda.estado === EstadoEnvio.Entregado) || encomienda.isOffline} title="Editar Encomienda">
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002 2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                            </ActionButton>
+                            <ActionButton onClick={() => onDelete(encomienda.id!)} text="Borrar" className="bg-red-100 text-red-800" disabled={encomienda.estado === EstadoEnvio.Entregado && !isAdmin} title="Borrar Encomienda">
+                               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                            </ActionButton>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Modal>
+    );
+};
+
 
 const EncomiendaList: React.FC<{
   encomiendas: Encomienda[];
@@ -32,37 +133,16 @@ const EncomiendaList: React.FC<{
   const [isFirmaModalOpen, setIsFirmaModalOpen] = useState(false);
   const [isPagoDestinoModalOpen, setIsPagoDestinoModalOpen] = useState(false);
   const [currentEncomienda, setCurrentEncomienda] = useState<Encomienda | null>(null);
+  const [detailModalEncomienda, setDetailModalEncomienda] = useState<Encomienda | null>(null);
   const [abonoDestino, setAbonoDestino] = useState<AbonoEn>(AbonoEn.Efectivo);
   const [aclaracion, setAclaracion] = useState('');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const itemRefs = useRef<Record<string, HTMLDivElement | null>>({});
-
-  useEffect(() => {
-    if (expandedId && itemRefs.current[expandedId]) {
-      // The timeout should match the transition duration in the CSS
-      const timer = setTimeout(() => {
-        const element = itemRefs.current[expandedId];
-        if (element) {
-            const elementRect = element.getBoundingClientRect();
-            const absoluteElementTop = elementRect.top + window.pageYOffset;
-            const top = absoluteElementTop - 80; // 80px for navbar height + margin
-            
-            window.scrollTo({
-                top: top,
-                behavior: 'smooth'
-            });
-        }
-      }, 500);
-      return () => clearTimeout(timer);
-    }
-  }, [expandedId]);
-
 
   const handleDelete = async (id: string) => {
     if (window.confirm('¿Estás seguro de que quieres eliminar esta encomienda?')) {
       try {
         await deleteEncomienda(id);
         alert('Encomienda eliminada con éxito');
+        setDetailModalEncomienda(null);
         onDeleteSuccess();
       } catch (error) {
         console.error("Error deleting encomienda: ", error);
@@ -74,6 +154,7 @@ const EncomiendaList: React.FC<{
   const handleStatusChange = async (id: string, newStatus: EstadoEnvio) => {
     try {
       await updateEncomiendaStatus(id, newStatus, user?.displayName || user?.email || 'Desconocido');
+      setDetailModalEncomienda(null);
       onUpdateSuccess();
     } catch (error) {
       console.error("Error updating status: ", error);
@@ -82,6 +163,7 @@ const EncomiendaList: React.FC<{
   };
   
   const handleConfirmDeliveryClick = (encomienda: Encomienda) => {
+    setDetailModalEncomienda(null); // Close detail modal
     setCurrentEncomienda(encomienda);
     setAclaracion(encomienda.destinatario || '');
     if (encomienda.pagoEn === PagoEn.Origen) {
@@ -182,6 +264,11 @@ const EncomiendaList: React.FC<{
     }
   };
 
+  const handleEdit = (encomienda: Encomienda) => {
+      setDetailModalEncomienda(null);
+      onEdit(encomienda);
+  };
+
   if (encomiendas.length === 0) {
     return <p className="text-center text-gray-500 py-8">No se encontraron encomiendas.</p>;
   }
@@ -205,143 +292,56 @@ const EncomiendaList: React.FC<{
   return (
     <>
       <div className="space-y-4">
-        {encomiendas.map((encomienda) => {
-            const isExpanded = expandedId === encomienda.id;
-            return (
-              <div
-                key={encomienda.id}
-                ref={el => { if(encomienda.id) itemRefs.current[encomienda.id] = el }}
-                className="scroll-mt-20 bg-white rounded-xl shadow-sm hover:shadow-lg transition-[transform,box-shadow] duration-300 ease-in-out border border-gray-200 transform-gpu hover:-translate-y-1 will-change-[transform,box-shadow]"
-              >
-                <div 
-                    className="flex flex-col sm:flex-row justify-between items-start sm:items-center cursor-pointer p-5"
-                    onClick={() => setExpandedId(isExpanded ? null : encomienda.id!)}
-                >
-                  <div className="w-full sm:w-auto flex-1 mb-3 sm:mb-0">
-                    <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
-                        {encomienda.isOffline && (
-                            // FIX: Replaced invalid 'title' prop with a <title> element for SVG accessibility.
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-purple-600" viewBox="0 0 20 20" fill="currentColor">
-                              <title>Pendiente de Sincronización</title>
-                              <path d="M5.5 16a3.5 3.5 0 01-.369-6.98 4 4 0 117.753-1.977A4.5 4.5 0 1113.5 16h-8z" />
-                              <path d="M9 13l-2-2 1-1 1 1 3-3 1 1-4 4z" />
-                            </svg>
-                        )}
-                        <span className="font-semibold text-gray-500">N° {encomienda.numeroComprobante > 0 ? encomienda.numeroComprobante : 'Pendiente'}</span>
-                        <span className="font-normal text-gray-400 mx-2">/</span>
-                        {encomienda.destinatario}
-                        <span className="font-normal text-gray-400 mx-2">-</span>
-                        <span className="text-base font-medium text-gray-600 align-baseline">{encomienda.domicilio}</span>
-                    </h2>
-                     <p className="text-base text-gray-700 font-semibold mt-1">{encomienda.observaciones || 'Sin observaciones'}</p>
-                    <p className="text-sm text-gray-600 font-medium mt-1">
-                        {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-4 self-end sm:self-auto">
-                     <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
-                    <svg xmlns="http://www.w3.org/2000/svg" className={`h-6 w-6 text-gray-500 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </div>
-                </div>
-
-                <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isExpanded ? 'max-h-[2000px]' : 'max-h-0'}`}>
-                    <div className="px-5 pb-8 border-t border-gray-200 pt-5 space-y-6">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
-                            <div>
-                                <h4 className="text-xl font-semibold text-gray-800 mb-3">Remitente</h4>
-                                <div className="space-y-4">
-                                    <InfoField label="Nombre y Apellido" value={encomienda.remitente} />
-                                    <InfoField label="Domicilio" value={encomienda.remitenteDomicilio} />
-                                    <InfoField label="Teléfono" value={encomienda.remitenteTelefono} />
-                                </div>
-                            </div>
-                            <div className="md:border-l md:border-gray-200 md:pl-8">
-                                <h4 className="text-xl font-semibold text-gray-800 mb-3">Destinatario</h4>
-                                <div className="space-y-4">
-                                    <InfoField label="Nombre y Apellido" value={encomienda.destinatario} />
-                                    <InfoField label="Domicilio" value={encomienda.domicilio} />
-                                    <InfoField label="Teléfono" value={encomienda.destinatarioTelefono} />
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div className="border-t border-gray-200 pt-5">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                               <InfoField label="Dice Contener" value={encomienda.diceContener} />
-                               <InfoField label="Cantidad" value={encomienda.cantidad} />
-                               <InfoField label="Valor Declarado" value={`$${encomienda.valorDeclarado.toLocaleString('es-AR')}`} />
-                            </div>
-                        </div>
-                        
-                        <div className="border-t border-gray-200 pt-5">
-                            <div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                                    <InfoField label="Abono en" value={encomienda.abonoEn} />
-                                    <InfoField label="Pago en" value={encomienda.pagoEn} />
-                                    <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
-                                    <InfoField label="Precio" value={<span className="font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div className="border-t border-gray-200 pt-5">
-                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                <InfoField label="Recibió" value={encomienda.recibioUsuario} />
-                                {encomienda.entregoUsuario && <InfoField label="Entregó" value={encomienda.entregoUsuario} />}
-                             </div>
-                        </div>
-
-                        <div className="border-t border-gray-200 pt-5">
-                            <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-                                <div className="w-full flex flex-col md:flex-row items-center gap-4 flex-wrap justify-center md:justify-start">
-                                    {encomienda.estado === EstadoEnvio.EnCamino && (
-                                        <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} text="En Entrega" className="bg-blue-100 text-blue-800" title="Marcar en Entrega">
-                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                                            </svg>
-                                        </ActionButton>
-                                    )}
-                                    {encomienda.estado === EstadoEnvio.EnEntrega && (
-                                        <ActionButton onClick={() => handleStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} text="En Camino" className="bg-yellow-100 text-yellow-800" title="Marcar en Camino">
-                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                                                <rect x="1" y="3" width="15" height="13" />
-                                                <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-                                                <circle cx="5.5" cy="18.5" r="2.5" />
-                                                <circle cx="18.5" cy="18.5" r="2.5" />
-                                            </svg>
-                                        </ActionButton>
-                                    )}
-                                    {(encomienda.estado === EstadoEnvio.EnCamino || encomienda.estado === EstadoEnvio.EnEntrega) && (
-                                        <ActionButton onClick={() => handleConfirmDeliveryClick(encomienda)} text="Entregar" className="bg-green-100 text-green-800" title="Confirmar Entrega">
-                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
-                                        </ActionButton>
-                                    )}
-                                    <ActionButton onClick={() => handleShareOrDownloadPdf(encomienda)} text="Comprobante" className="bg-gray-100 text-gray-800" title="Compartir o Descargar Comprobante" disabled={encomienda.isOffline}>
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                                          <path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" />
-                                        </svg>
-                                    </ActionButton>
-                                </div>
-                                <div className="w-full border-t border-gray-200 md:hidden my-3"></div>
-                                <div className="w-full flex flex-col md:flex-row items-center gap-4 flex-wrap justify-center md:justify-end">
-                                    <ActionButton onClick={() => onEdit(encomienda)} text="Editar" className="bg-gray-100 text-gray-800" disabled={(encomienda.estado === EstadoEnvio.Entregado) || encomienda.isOffline} title="Editar Encomienda">
-                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                                    </ActionButton>
-                                    <ActionButton onClick={() => handleDelete(encomienda.id!)} text="Borrar" className="bg-red-100 text-red-800" disabled={encomienda.estado === EstadoEnvio.Entregado && !isAdmin} title="Borrar Encomienda">
-                                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                                    </ActionButton>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+        {encomiendas.map((encomienda) => (
+          <div
+            key={encomienda.id}
+            className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-[transform,box-shadow] duration-300 ease-in-out border border-gray-200 transform-gpu hover:-translate-y-1 will-change-[transform,box-shadow]"
+          >
+            <div 
+                className="flex flex-col sm:flex-row justify-between items-start sm:items-center cursor-pointer p-5"
+                onClick={() => setDetailModalEncomienda(encomienda)}
+            >
+              <div className="w-full sm:w-auto flex-1 mb-3 sm:mb-0">
+                <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2 flex-wrap">
+                    {encomienda.isOffline && (
+                        // FIX: Removed invalid 'title' prop from SVG. The nested <title> element correctly handles accessibility.
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-purple-600" viewBox="0 0 20 20" fill="currentColor">
+                          <title>Pendiente de Sincronización</title>
+                          <path d="M5.5 16a3.5 3.5 0 01-.369-6.98 4 4 0 117.753-1.977A4.5 4.5 0 1113.5 16h-8z" />
+                          <path d="M9 13l-2-2 1-1 1 1 3-3 1 1-4 4z" />
+                        </svg>
+                    )}
+                    <span className="font-semibold text-gray-500">N° {encomienda.numeroComprobante > 0 ? encomienda.numeroComprobante : 'Pendiente'}</span>
+                    <span className="font-normal text-gray-400 mx-2 hidden sm:inline">/</span>
+                    {encomienda.destinatario}
+                    <span className="font-normal text-gray-400 mx-2 hidden sm:inline">-</span>
+                    <span className="text-base font-medium text-gray-600 align-baseline">{encomienda.domicilio}</span>
+                </h2>
+                 <p className="text-base text-gray-700 font-semibold mt-1">{encomienda.observaciones || 'Sin observaciones'}</p>
+                <p className="text-sm text-gray-600 font-medium mt-1">
+                    {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
+                </p>
               </div>
-            );
-        })}
+              <div className="flex items-center gap-4 self-end sm:self-auto">
+                 <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
+      
+      {detailModalEncomienda && (
+        <EncomiendaDetailModal 
+            encomienda={detailModalEncomienda}
+            onClose={() => setDetailModalEncomienda(null)}
+            onEdit={handleEdit}
+            onStatusChange={handleStatusChange}
+            onConfirmDelivery={handleConfirmDeliveryClick}
+            onShare={handleShareOrDownloadPdf}
+            onDelete={handleDelete}
+            isAdmin={isAdmin}
+        />
+      )}
 
       <Modal isOpen={isPagoDestinoModalOpen} onClose={() => setIsPagoDestinoModalOpen(false)} title="Confirmar Pago en Destino">
         <div className="p-4 space-y-4">
