@@ -143,12 +143,12 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
       .filter(e => {
         const search = searchTerm.toLowerCase();
         return (
-          e.remitente.toLowerCase().includes(search) ||
-          e.destinatario.toLowerCase().includes(search) ||
-          e.domicilio.toLowerCase().includes(search) ||
-          e.remitenteDomicilio.toLowerCase().includes(search) ||
-          e.observaciones.toLowerCase().includes(search) ||
-          String(e.numeroComprobante).includes(search)
+          (e.remitente || '').toLowerCase().includes(search) ||
+          (e.destinatario || '').toLowerCase().includes(search) ||
+          (e.domicilio || '').toLowerCase().includes(search) ||
+          (e.remitenteDomicilio || '').toLowerCase().includes(search) ||
+          (e.observaciones || '').toLowerCase().includes(search) ||
+          String(e.numeroComprobante || '').includes(search)
         );
       })
       .filter(e => filterEstado === '' || e.estado === filterEstado)
@@ -254,7 +254,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
       <div className="fixed bottom-8 right-8 flex flex-col-reverse sm:flex-row items-center gap-3">
         <button
           onClick={handleSearchFocus}
-          className="bg-white text-gray-800 rounded-full w-12 h-12 flex items-center justify-center shadow-lg hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300"
+          className="bg-primary-500 text-white rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300"
           aria-label="Buscar Encomienda"
         >
           <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
