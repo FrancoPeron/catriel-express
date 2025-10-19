@@ -47,7 +47,7 @@ const EncomiendaDetailModal: React.FC<{
                             <InfoField label="Teléfono" value={encomienda.remitenteTelefono} />
                         </div>
                     </div>
-                    <div className="md:border-l md:border-gray-200 md:pl-8">
+                    <div className="border-t border-gray-200 mt-6 pt-6 md:border-t-0 md:mt-0 md:pt-0 md:border-l md:pl-8">
                         <h4 className="text-xl font-semibold text-gray-800 mb-3">Destinatario</h4>
                         <div className="space-y-4">
                             <InfoField label="Nombre y Apellido" value={encomienda.destinatario} />
@@ -325,7 +325,7 @@ const EncomiendaList: React.FC<{
                     {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
                 </p>
               </div>
-              <div className="flex items-center gap-4 self-end sm:self-auto">
+              <div className="flex items-center gap-4 self-start sm:self-auto">
                  <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
               </div>
             </div>
