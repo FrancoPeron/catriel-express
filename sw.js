@@ -29,20 +29,11 @@ self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => {
-        console.log('Opened cache');
-        // Use a more robust addAll that doesn't fail if one request fails
-        const promises = urlsToCache.map(url => {
-            return fetch(new Request(url, { mode: 'cors' })).then(response => {
-                if (response.ok) {
-                    return cache.put(url, response);
-                }
-                console.warn('Failed to fetch and cache', url);
-                return Promise.resolve();
-            }).catch(err => {
-                console.warn('Failed to fetch and cache with error:', url, err);
-            });
-        });
-        return Promise.all(promises);
+        console.log('Opened cache, adding app shell files.');
+        // addAll is atomic - if one file fails, the whole operation fails.
+        return cache.addAll(urlsToCache);
+      }).catch(error => {
+        console.error('Failed to cache app shell during install:', error);
       })
   );
 });
@@ -64,7 +55,7 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Fetch event: Stale-while-revalidate with offline fallback
+// Fetch event: Cache-first, falling back to network.
 self.addEventListener('fetch', event => {
     // Ignore non-GET requests and requests to Firebase/Google APIs.
     if (
@@ -77,33 +68,23 @@ self.addEventListener('fetch', event => {
     }
 
     event.respondWith(
-        caches.open(CACHE_NAME).then(async (cache) => {
-            // 1. Try to get the response from the cache first.
-            const cachedResponse = await cache.match(event.request);
-            
-            // 2. In parallel, try to fetch from the network.
-            const networkResponsePromise = fetch(event.request)
-                .then(networkResponse => {
-                    // If the fetch is successful, update the cache.
-                    if (networkResponse && networkResponse.ok) {
-                        cache.put(event.request, networkResponse.clone());
-                    }
-                    return networkResponse;
-                })
-                .catch(() => {
-                    // If the network fails and it's a navigation request,
-                    // serve the main app page from the cache as a fallback.
+        caches.match(event.request)
+            .then(cachedResponse => {
+                // If the response is in the cache, return it.
+                if (cachedResponse) {
+                    return cachedResponse;
+                }
+                
+                // If it's not in the cache, try to fetch it from the network.
+                return fetch(event.request).catch(error => {
+                    console.error('Fetch failed; returning offline fallback if available.', error);
+                    // For navigation requests that fail and are not in cache,
+                    // return the main index.html as a fallback.
+                    // This is crucial for the PWA to start offline.
                     if (event.request.mode === 'navigate') {
-                        return cache.match('/index.html');
+                        return caches.match('/index.html');
                     }
-                    // For other failed requests, there's no specific fallback.
-                    return null;
                 });
-
-            // 3. Return the cached response if it exists, otherwise wait for the network response.
-            // This ensures the app loads instantly from cache while updating in the background,
-            // and provides a reliable offline fallback.
-            return cachedResponse || networkResponsePromise;
-        })
+            })
     );
 });
