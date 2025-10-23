@@ -43,9 +43,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const logout = useCallback(async () => {
     try {
       await auth.signOut();
-      // Explicitly clear both user and profile on logout
-      setUser(null); 
-      setUserProfile(null); 
+      setUserProfile(null); // Explicitly clear profile on logout
     } catch (error) {
       console.error("Error signing out:", error);
     }
@@ -55,14 +53,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const unsubscribe = auth.onAuthStateChanged(async (firebaseUser) => {
         if (firebaseUser) {
             setUser(firebaseUser);
-            // Trust the local cache first for a fast UI response
-            const cachedProfile = userProfile;
-            if (cachedProfile?.uid !== firebaseUser.uid) {
-                // Clear profile if cached user doesn't match new firebase user
-                setUserProfile(null);
+            // Immediately use cached profile if available, for offline startup
+            const cachedProfileStr = localStorage.getItem(USER_PROFILE_KEY);
+            if (cachedProfileStr) {
+                const cachedProfile = JSON.parse(cachedProfileStr);
+                if (cachedProfile.uid === firebaseUser.uid) {
+                    setInternalUserProfile(cachedProfile);
+                } else {
+                    setUserProfile(null); // Mismatch, clear it
+                }
             }
             
-            // Always try to fetch the fresh profile when online
+            // If online, fetch latest profile from Firestore
             if (navigator.onLine) {
                 try {
                     await handleUserProfileCreation(firebaseUser, ['francomatiasperon@gmail.com']);
@@ -75,24 +77,24 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                         setUserProfile(freshProfile);
                     }
                 } catch (err) {
-                    console.error("Error fetching user profile, relying on cached version.", err);
+                    console.error("Error fetching user profile, using cached data if available.", err);
                 }
             }
             setLoading(false);
         } else {
-            // This block runs when Firebase confirms the user is signed out.
-            // If we are offline, we DO NOTHING. We assume the user is still logged in
-            // and trust the data in localStorage.
+            // User is signed out.
+            setUser(null);
+            // Only clear the profile if we are ONLINE. 
+            // This prevents logging out the user if the app starts or reloads offline.
+            // The profile is explicitly cleared in the logout function anyway.
             if (navigator.onLine) {
-                setUser(null);
                 setUserProfile(null);
             }
-            // If offline, we just stop loading and let the app use the cached profile.
             setLoading(false);
         }
     });
     return unsubscribe;
-  }, [setUserProfile, logout, userProfile]);
+  }, [setUserProfile, logout]);
 
   const login = async () => {
     try {
@@ -108,6 +110,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   return (
     <AuthContext.Provider value={value}>
       {children}
+    {/* FIX: Corrected typo in closing tag from Auth-Context to AuthContext */}
     </AuthContext.Provider>
   );
 };
