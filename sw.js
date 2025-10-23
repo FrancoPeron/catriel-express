@@ -1,4 +1,4 @@
-const CACHE_NAME = 'catriel-express-cache-v6';
+const CACHE_NAME = 'catriel-express-cache-v7';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -68,12 +68,12 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    // Strategy for navigation requests (opening the app): Network falling back to Cache
+    // Strategy for navigation requests (opening the app): Cache First, falling back to Network
     if (event.request.mode === 'navigate') {
         event.respondWith(
-            fetch(event.request).catch(() => {
-                // If the network fails, serve the main app page from the cache.
-                return caches.match('/index.html');
+            caches.match(event.request).then(response => {
+                // Return the cached page if found, otherwise fetch from network
+                return response || fetch(event.request);
             })
         );
         return;
@@ -84,14 +84,18 @@ self.addEventListener('fetch', event => {
         caches.open(CACHE_NAME).then(cache => {
             return cache.match(event.request).then(cachedResponse => {
                 const fetchPromise = fetch(event.request).then(networkResponse => {
-                    if (networkResponse && networkResponse.status === 200) {
+                    // Check for a valid, cacheable response
+                    if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
                         cache.put(event.request, networkResponse.clone());
                     }
                     return networkResponse;
                 }).catch(error => {
                     console.warn(`Fetch failed for: ${event.request.url}`, error);
+                    // In case of a fetch error (e.g., offline), we don't have a network response to return.
+                    // The cachedResponse will be used if it exists.
                 });
 
+                // Return cached response immediately if available, and trigger the fetch for the next time.
                 return cachedResponse || fetchPromise;
             });
         })
