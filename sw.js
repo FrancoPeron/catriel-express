@@ -1,4 +1,4 @@
-const CACHE_NAME = 'catriel-express-cache-v5';
+const CACHE_NAME = 'catriel-express-cache-v6';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -55,7 +55,7 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Fetch event: Stale-While-Revalidate strategy
+// Fetch event: Different strategies for navigation vs. other requests
 self.addEventListener('fetch', event => {
     // Ignore non-GET requests and requests to Firebase/Google APIs.
     if (
@@ -68,25 +68,30 @@ self.addEventListener('fetch', event => {
         return;
     }
 
+    // Strategy for navigation requests (opening the app): Network falling back to Cache
+    if (event.request.mode === 'navigate') {
+        event.respondWith(
+            fetch(event.request).catch(() => {
+                // If the network fails, serve the main app page from the cache.
+                return caches.match('/index.html');
+            })
+        );
+        return;
+    }
+
+    // Strategy for all other requests (assets, etc.): Stale-While-Revalidate
     event.respondWith(
         caches.open(CACHE_NAME).then(cache => {
             return cache.match(event.request).then(cachedResponse => {
-                // Go to the network in the background to update the cache.
                 const fetchPromise = fetch(event.request).then(networkResponse => {
-                    // Check if we received a valid response and cache it for next time.
                     if (networkResponse && networkResponse.status === 200) {
                         cache.put(event.request, networkResponse.clone());
                     }
                     return networkResponse;
                 }).catch(error => {
-                    // The network request failed, which is fine if we're offline.
-                    // We've already responded from cache if it was available.
                     console.warn(`Fetch failed for: ${event.request.url}`, error);
                 });
 
-                // Return the cached response immediately if it exists, 
-                // otherwise, wait for the network response.
-                // This is key for offline startup: the cached response for index.html is returned instantly.
                 return cachedResponse || fetchPromise;
             });
         })

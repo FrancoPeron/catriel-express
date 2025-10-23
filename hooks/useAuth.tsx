@@ -82,10 +82,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             }
             setLoading(false);
         } else {
-            // User is signed out. Only clear profile if we are online.
-            // This prevents logging out the user if the app starts offline.
-            // The profile is explicitly cleared in the logout function.
+            // User is signed out.
             setUser(null);
+            // Only clear the profile if we are ONLINE. 
+            // This prevents logging out the user if the app starts or reloads offline.
+            // The profile is explicitly cleared in the logout function anyway.
             if (navigator.onLine) {
                 setUserProfile(null);
             }
