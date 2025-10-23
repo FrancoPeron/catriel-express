@@ -5,7 +5,6 @@ import DashboardPage from './pages/DashboardPage';
 import EstadisticasPage from './pages/EstadisticasPage';
 import Navbar from './components/Navbar';
 import Spinner from './components/Spinner';
-import { seedDatabase } from './services/seedService';
 import { syncOfflineChanges } from './services/encomiendaService';
 
 export enum Page {
@@ -24,7 +23,6 @@ const App: React.FC = () => {
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [isSyncing, setIsSyncing] = useState(false);
   const [currentPage, setCurrentPage] = useState<Page>(Page.Dashboard);
-  const seedAttempted = useRef(false);
 
   const handleSync = async () => {
     if (navigator.onLine) {
@@ -61,15 +59,6 @@ const App: React.FC = () => {
         window.removeEventListener('offline', handleOffline);
     };
   }, []);
-
-  useEffect(() => {
-    // Seeding logic, now depends on userProfile to ensure role is known
-    if (userProfile && !seedAttempted.current) {
-        seedAttempted.current = true;
-        seedDatabase().catch(console.error);
-    }
-  }, [userProfile]);
-
 
   useEffect(() => {
     setCurrentPage(Page.Dashboard);
