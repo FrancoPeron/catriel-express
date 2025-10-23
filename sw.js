@@ -1,4 +1,4 @@
-const CACHE_NAME = 'catriel-express-cache-v4';
+const CACHE_NAME = 'catriel-express-cache-v5';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -55,7 +55,7 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Fetch event: Cache-first, falling back to network.
+// Fetch event: Stale-While-Revalidate strategy
 self.addEventListener('fetch', event => {
     // Ignore non-GET requests and requests to Firebase/Google APIs.
     if (
@@ -64,27 +64,31 @@ self.addEventListener('fetch', event => {
         event.request.url.includes('google.com/recaptcha') ||
         event.request.url.includes('googleapis.com/identitytoolkit')
     ) {
+        // Let the browser handle these requests as usual.
         return;
     }
 
     event.respondWith(
-        caches.match(event.request)
-            .then(cachedResponse => {
-                // If the response is in the cache, return it.
-                if (cachedResponse) {
-                    return cachedResponse;
-                }
-                
-                // If it's not in the cache, try to fetch it from the network.
-                return fetch(event.request).catch(error => {
-                    console.error('Fetch failed; returning offline fallback if available.', error);
-                    // For navigation requests that fail and are not in cache,
-                    // return the main index.html as a fallback.
-                    // This is crucial for the PWA to start offline.
-                    if (event.request.mode === 'navigate') {
-                        return caches.match('/index.html');
+        caches.open(CACHE_NAME).then(cache => {
+            return cache.match(event.request).then(cachedResponse => {
+                // Go to the network in the background to update the cache.
+                const fetchPromise = fetch(event.request).then(networkResponse => {
+                    // Check if we received a valid response and cache it for next time.
+                    if (networkResponse && networkResponse.status === 200) {
+                        cache.put(event.request, networkResponse.clone());
                     }
+                    return networkResponse;
+                }).catch(error => {
+                    // The network request failed, which is fine if we're offline.
+                    // We've already responded from cache if it was available.
+                    console.warn(`Fetch failed for: ${event.request.url}`, error);
                 });
-            })
+
+                // Return the cached response immediately if it exists, 
+                // otherwise, wait for the network response.
+                // This is key for offline startup: the cached response for index.html is returned instantly.
+                return cachedResponse || fetchPromise;
+            });
+        })
     );
 });
