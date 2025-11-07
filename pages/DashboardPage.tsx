@@ -6,7 +6,7 @@ import Spinner from '../components/Spinner';
 import { getEncomiendas, getOfflineQueue } from '../services/encomiendaService';
 import firebase from 'firebase/compat/app';
 
-const ITEMS_PER_PAGE = 15;
+const ITEMS_PER_PAGE = 20;
 
 interface DashboardPageProps {
   isSyncing: boolean;
