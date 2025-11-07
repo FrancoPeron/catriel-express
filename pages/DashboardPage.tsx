@@ -29,7 +29,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
   const fetchEncomiendas = useCallback(async () => {
     setLoading(true);
     try {
-      const serverData = await getEncomiendas(100);
+      const serverData = await getEncomiendas(200);
       const offlineQueue = getOfflineQueue();
 
       const offlineDataMap = new Map<string, Encomienda>();
