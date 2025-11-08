@@ -9,7 +9,9 @@ const LOCAL_ASSETS = [
   '/logo.svg',
   '/logo-login.svg',
   '/logo-icon-pwa.svg',
-  '/Comprobante.pdf'
+  '/Comprobante.pdf',
+  '/assets/index-C9A3ESTM.js',
+  '/assets/manifest-B9QdlbAL.json'
 ];
 
 const EXTERNAL_ASSETS = [
