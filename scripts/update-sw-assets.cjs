@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const DIST_ASSETS = path.join(__dirname, '../dist/assets');
-const SW_PATH = path.join(__dirname, '../public/sw.js');
+const SW_PATH = path.join(__dirname, '../dist/sw.js');
 
 // Archivos esenciales que siempre deben estar en cache
 const ESSENTIALS = [
@@ -38,7 +38,7 @@ function updateSW() {
     process.exit(1);
   }
   if (!fs.existsSync(SW_PATH)) {
-    console.error('No existe public/sw.js.');
+    console.error('No existe dist/sw.js. Asegúrate de copiar el SW a dist/ después del build.');
     process.exit(1);
   }
   const assets = getAllFiles(DIST_ASSETS);
