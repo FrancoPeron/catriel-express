@@ -108,7 +108,10 @@ self.addEventListener('fetch', event => {
         const cache = await caches.open(CACHE_NAME);
         const cached = await cache.match('/index.html');
         if (cached) return cached;
-        // As a last resort return a simple offline response to avoid gray browser page
+        // Si tampoco hay index.html, devolver offline.html cacheado
+        const offline = await cache.match('/offline.html');
+        if (offline) return offline;
+        // Como último recurso, devolver HTML embebido
         return new Response(`<!doctype html><html><body><h1>Sin conexión</h1><p>Revisa tu conexión e intenta de nuevo.</p></body></html>`, {
           headers: { 'Content-Type': 'text/html' }
         });
