@@ -120,7 +120,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // For assets: stale-while-revalidate
+  // For assets: stale-while-revalidate, con fallback universal
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cachedResponse = await cache.match(event.request);
@@ -129,15 +129,35 @@ self.addEventListener('fetch', event => {
         if (networkResponse && networkResponse.status === 200) {
           await cache.put(event.request, networkResponse.clone());
         }
-      } catch (e) {
-        // Ignore put errors
-      }
+      } catch (e) {}
       return networkResponse;
-    }).catch(() => {
-      // network failed
-    });
+    }).catch(() => {});
 
-    // Prefer cache, otherwise wait for network. If both fail, undefined will be returned
-    return cachedResponse || networkFetch;
+    // Si hay cache, úsalo
+    if (cachedResponse) return cachedResponse;
+    // Si hay red, úsala
+    if (networkFetch) return networkFetch;
+
+    // Fallbacks según tipo de asset
+    const accept = event.request.headers.get('accept') || '';
+    const url = event.request.url;
+    if (url.endsWith('.js') || accept.includes('application/javascript')) {
+      return new Response('// offline', { headers: { 'Content-Type': 'application/javascript' } });
+    }
+    if (url.endsWith('.css') || accept.includes('text/css')) {
+      return new Response('/* offline */', { headers: { 'Content-Type': 'text/css' } });
+    }
+    if (url.match(/\.(png|jpg|jpeg|gif|webp|svg)$/) || accept.includes('image/')) {
+      // SVG de error
+      return new Response(`<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128'><rect width='100%' height='100%' fill='#f3f4f6'/><text x='50%' y='50%' font-size='16' text-anchor='middle' fill='#888' dy='.3em'>Sin conexión</text></svg>`, { headers: { 'Content-Type': 'image/svg+xml' } });
+    }
+    if (url.match(/\.(woff2?|ttf|otf|eot)$/) || accept.includes('font/')) {
+      return new Response('', { headers: { 'Content-Type': 'font/woff2' } });
+    }
+    // Otros: devolver offline.html si existe
+    const offline = await cache.match('/offline.html');
+    if (offline) return offline;
+    // Último recurso: HTML embebido
+    return new Response(`<!doctype html><html><body><h1>Sin conexión</h1><p>Recurso no disponible offline.</p></body></html>`, { headers: { 'Content-Type': 'text/html' } });
   })());
 });
