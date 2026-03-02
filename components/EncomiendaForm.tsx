@@ -45,6 +45,7 @@ const EncomiendaForm: React.FC<{
         precio: 0,
         estado: EstadoEnvio.EnCamino,
     });
+    const [cantidadInput, setCantidadInput] = useState('1');
     const [firmaEntrega, setFirmaEntrega] = useState<Firma | null>(null);
     const [aclaracionFirma, setAclaracionFirma] = useState('');
     const [loading, setLoading] = useState(false);
@@ -73,6 +74,7 @@ const EncomiendaForm: React.FC<{
                     precio: encomienda.precio,
                     estado: encomienda.estado,
                 });
+                setCantidadInput(String(encomienda.cantidad || 1));
                 setFirmaEntrega(encomienda.firmaEntrega || null);
                 setAclaracionFirma(encomienda.firmaEntrega?.aclaracion || '');
             } else {
@@ -93,6 +95,7 @@ const EncomiendaForm: React.FC<{
                     precio: 0,
                     estado: EstadoEnvio.EnCamino,
                 });
+                setCantidadInput('1');
                 setFirmaEntrega(null);
                 setAclaracionFirma('');
             }
@@ -113,6 +116,28 @@ const EncomiendaForm: React.FC<{
     const handleNumberChange = (name: string, value: string) => {
         const parsedValue = parseFormattedNumber(value);
         setFormData(prev => ({ ...prev, [name]: parsedValue }));
+    };
+
+    const handleCantidadChange = (value: string) => {
+        setCantidadInput(value);
+        if (value === '') return;
+        const parsed = parseInt(value, 10);
+        if (!Number.isNaN(parsed)) {
+            setFormData(prev => ({ ...prev, cantidad: parsed }));
+        }
+    };
+
+    const handleCantidadBlur = () => {
+        if (cantidadInput.trim() === '') {
+            setCantidadInput('1');
+            setFormData(prev => ({ ...prev, cantidad: 1 }));
+            return;
+        }
+
+        const parsed = parseInt(cantidadInput, 10);
+        const normalized = Number.isNaN(parsed) || parsed < 1 ? 1 : parsed;
+        setCantidadInput(String(normalized));
+        setFormData(prev => ({ ...prev, cantidad: normalized }));
     };
 
     const handleSubmit = async () => {
@@ -222,7 +247,20 @@ const EncomiendaForm: React.FC<{
                                 <input name="diceContener" value={formData.diceContener} onChange={handleChange} className={inputStyle} />
                             </FormField>
                             <FormField label="Cantidad">
-                                <input name="cantidad" type="number" value={formData.cantidad} onChange={(e) => setFormData(p => ({...p, cantidad: parseInt(e.target.value) || 1}))} className={inputStyle} />
+                                <input
+                                    name="cantidad"
+                                    type="number"
+                                    min={1}
+                                    value={cantidadInput}
+                                    onFocus={() => {
+                                        if (cantidadInput === '1') {
+                                            setCantidadInput('');
+                                        }
+                                    }}
+                                    onChange={(e) => handleCantidadChange(e.target.value)}
+                                    onBlur={handleCantidadBlur}
+                                    className={inputStyle}
+                                />
                             </FormField>
                             <FormField label="Valor Declarado ($)">
                                 <input name="valorDeclarado" type="text" inputMode="numeric" value={formData.valorDeclarado > 0 ? formatNumber(formData.valorDeclarado) : ''} onChange={(e) => handleNumberChange('valorDeclarado', e.target.value)} placeholder="0" className={inputStyle} />
