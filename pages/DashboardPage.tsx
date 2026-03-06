@@ -6,7 +6,7 @@ import Spinner from '../components/Spinner';
 import { getEncomiendas, getOfflineQueue } from '../services/encomiendaService';
 import firebase from 'firebase/compat/app';
 
-const ITEMS_PER_PAGE = 25;
+const ITEMS_PER_PAGE = 30;
 
 interface DashboardPageProps {
   isSyncing: boolean;
@@ -29,7 +29,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
   const fetchEncomiendas = useCallback(async () => {
     setLoading(true);
     try {
-      const serverData = await getEncomiendas(300);
+      const serverData = await getEncomiendas(450);
       const offlineQueue = getOfflineQueue();
 
       const offlineDataMap = new Map<string, Encomienda>();
