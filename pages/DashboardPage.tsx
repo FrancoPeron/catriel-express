@@ -3,10 +3,28 @@ import { Encomienda, EstadoEnvio, AbonoEn, PagoEn } from '../types';
 import EncomiendaList from '../components/EncomiendaList';
 import EncomiendaForm from '../components/EncomiendaForm';
 import Spinner from '../components/Spinner';
-import { getEncomiendas, getOfflineQueue } from '../services/encomiendaService';
+import { getEncomiendas, getEncomiendasByMonth, getOfflineQueue } from '../services/encomiendaService';
 import firebase from 'firebase/compat/app';
 
-const ITEMS_PER_PAGE = 30;
+const ITEMS_PER_PAGE = 25;
+const INITIAL_FETCH_LIMIT = 200;
+const FETCH_STEP = 25;
+const MONTH_OPTIONS = [
+  { value: '01', label: 'Enero' },
+  { value: '02', label: 'Febrero' },
+  { value: '03', label: 'Marzo' },
+  { value: '04', label: 'Abril' },
+  { value: '05', label: 'Mayo' },
+  { value: '06', label: 'Junio' },
+  { value: '07', label: 'Julio' },
+  { value: '08', label: 'Agosto' },
+  { value: '09', label: 'Septiembre' },
+  { value: '10', label: 'Octubre' },
+  { value: '11', label: 'Noviembre' },
+  { value: '12', label: 'Diciembre' },
+];
+const START_FILTER_YEAR = 2025;
+const START_FILTER_MONTH = 10;
 
 interface DashboardPageProps {
   isSyncing: boolean;
@@ -22,14 +40,23 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
   const [filterAbono, setFilterAbono] = useState<string>('');
   const [filterPagoEn, setFilterPagoEn] = useState<string>('');
   const [filterUser, setFilterUser] = useState<string>('');
+  const [filterMonth, setFilterMonth] = useState<string>('');
+  const [currentDate, setCurrentDate] = useState(() => new Date());
   const [areFiltersVisible, setAreFiltersVisible] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [fetchLimit, setFetchLimit] = useState(INITIAL_FETCH_LIMIT);
+  const [hasMoreFromServer, setHasMoreFromServer] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const fetchEncomiendas = useCallback(async () => {
-    setLoading(true);
+  const fetchEncomiendas = useCallback(async (limitToFetch: number, showInitialLoader: boolean = true) => {
+    if (showInitialLoader) {
+      setLoading(true);
+    } else {
+      setIsLoadingMore(true);
+    }
     try {
-      const serverData = await getEncomiendas(450);
+      const serverData = await getEncomiendas(limitToFetch);
       const offlineQueue = getOfflineQueue();
 
       const offlineDataMap = new Map<string, Encomienda>();
@@ -82,25 +109,128 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
       });
 
       setEncomiendas(hydratedData);
-      setLoading(false);
+      setHasMoreFromServer(serverData.length >= limitToFetch);
     } catch (error) {
       console.error("Error fetching encomiendas:", error);
-      setLoading(false);
+    } finally {
+      if (showInitialLoader) {
+        setLoading(false);
+      } else {
+        setIsLoadingMore(false);
+      }
     }
   }, []);
+
+  const fetchEncomiendasByMonthFilter = useCallback(async (month: string, showInitialLoader: boolean = true) => {
+    if (showInitialLoader) {
+      setLoading(true);
+    } else {
+      setIsLoadingMore(true);
+    }
+
+    try {
+      const serverData = await getEncomiendasByMonth(month);
+      const offlineQueue = getOfflineQueue();
+
+      const offlineDataMap = new Map<string, Encomienda>();
+      const idsToDelete = new Set<string>();
+
+      const isWithinSelectedMonth = (fecha: any) => {
+        if (!fecha || typeof fecha.toDate !== 'function') {
+          return false;
+        }
+
+        const date = fecha.toDate();
+        const year = date.getFullYear();
+        const monthNumber = String(date.getMonth() + 1).padStart(2, '0');
+        return `${year}-${monthNumber}` === month;
+      };
+
+      offlineQueue.forEach(action => {
+        if (action.type === 'CREATE') {
+            if (!isWithinSelectedMonth(action.payload.fechaCreacion)) {
+              return;
+            }
+
+            const offlineEncomienda: Encomienda = {
+                ...action.payload,
+                id: action.tempId,
+                isOffline: true,
+                estado: EstadoEnvio.Sincronizando,
+                numeroComprobante: 0,
+                fechaCreacion: action.payload.fechaCreacion,
+            };
+            offlineDataMap.set(action.tempId, offlineEncomienda);
+        } else if (action.type === 'UPDATE' && action.payload.id) {
+            const existing = offlineDataMap.get(action.payload.id) || serverData.find(e => e.id === action.payload.id);
+            if (existing) {
+                offlineDataMap.set(action.payload.id, { ...existing, ...action.payload.changes, isOffline: true });
+            }
+        } else if (action.type === 'DELETE') {
+            idsToDelete.add(action.payload.id);
+            offlineDataMap.delete(action.payload.id);
+        }
+      });
+
+      const combinedData = serverData.filter(e => e.id && !idsToDelete.has(e.id)).map(e => {
+          if (offlineDataMap.has(e.id!)) {
+              const offlineChanges = offlineDataMap.get(e.id!);
+              offlineDataMap.delete(e.id!);
+              return { ...e, ...offlineChanges };
+          }
+          return e;
+      });
+
+      const finalData = [...Array.from(offlineDataMap.values()), ...combinedData];
+
+      const hydratedData = finalData.map(e => {
+        if (e.fechaCreacion && typeof e.fechaCreacion.seconds === 'number' && typeof e.fechaCreacion.nanoseconds === 'number' && typeof e.fechaCreacion.toDate !== 'function') {
+            return {
+                ...e,
+                fechaCreacion: new firebase.firestore.Timestamp(e.fechaCreacion.seconds, e.fechaCreacion.nanoseconds)
+            };
+        }
+        return e;
+      });
+
+      setEncomiendas(hydratedData);
+      setHasMoreFromServer(false);
+    } catch (error) {
+      console.error("Error fetching encomiendas by month:", error);
+    } finally {
+      if (showInitialLoader) {
+        setLoading(false);
+      } else {
+        setIsLoadingMore(false);
+      }
+    }
+  }, []);
+
+  const refreshEncomiendas = useCallback(() => {
+    if (filterMonth) {
+      fetchEncomiendasByMonthFilter(filterMonth, true);
+      return;
+    }
+
+    fetchEncomiendas(fetchLimit, true);
+  }, [fetchEncomiendas, fetchEncomiendasByMonthFilter, fetchLimit, filterMonth]);
   
   // Refetch when sync is complete
   useEffect(() => {
     if(!isSyncing) {
-      fetchEncomiendas();
+      if (filterMonth) {
+        fetchEncomiendasByMonthFilter(filterMonth, true);
+      } else {
+        fetchEncomiendas(fetchLimit, true);
+      }
     }
-  }, [isSyncing, fetchEncomiendas]);
+  }, [isSyncing, fetchEncomiendas, fetchEncomiendasByMonthFilter, filterMonth]);
 
   
   // Reset to first page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filterEstado, filterAbono, filterUser, filterPagoEn]);
+  }, [searchTerm, filterEstado, filterAbono, filterUser, filterPagoEn, filterMonth]);
 
   const userList = useMemo(() => {
     const users = new Set<string>();
@@ -110,6 +240,36 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
     });
     return Array.from(users).sort();
   }, [encomiendas]);
+
+  const monthYearOptions = useMemo(() => {
+    const options: Array<{ value: string; label: string }> = [];
+    const endYear = currentDate.getFullYear();
+    const endMonth = currentDate.getMonth() + 1;
+
+    for (let year = endYear; year >= START_FILTER_YEAR; year--) {
+      const monthStart = year === endYear ? endMonth : 12;
+      const monthEnd = year === START_FILTER_YEAR ? START_FILTER_MONTH : 1;
+
+      for (let month = monthStart; month >= monthEnd; month--) {
+        const monthValue = String(month).padStart(2, '0');
+        const monthName = MONTH_OPTIONS.find(m => m.value === monthValue)?.label || monthValue;
+        options.push({
+          value: `${year}-${monthValue}`,
+          label: `${monthName} ${year}`,
+        });
+      }
+    }
+
+    return options;
+  }, [currentDate]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setCurrentDate(new Date());
+    }, 60 * 60 * 1000);
+
+    return () => window.clearInterval(timer);
+  }, []);
 
 
   const handleOpenModal = (encomienda: Encomienda | null = null) => {
@@ -125,7 +285,30 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
   const handleSave = () => {
     handleCloseModal();
     // Optimistically update UI by refetching
-    fetchEncomiendas();
+    refreshEncomiendas();
+  };
+
+  const handleNextPage = async () => {
+    if (filterMonth) {
+      if (currentPage < pageCount) {
+        setCurrentPage(prev => prev + 1);
+      }
+      return;
+    }
+
+    if (currentPage < pageCount) {
+      setCurrentPage(prev => prev + 1);
+      return;
+    }
+
+    if (!hasMoreFromServer || isLoadingMore) {
+      return;
+    }
+
+    const nextLimit = fetchLimit + FETCH_STEP;
+    setFetchLimit(nextLimit);
+    await fetchEncomiendas(nextLimit, false);
+    setCurrentPage(prev => prev + 1);
   };
   
   const handleSearchFocus = () => {
@@ -186,6 +369,10 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
       currentPage * ITEMS_PER_PAGE
     );
   }, [filteredEncomiendas, currentPage]);
+
+  useEffect(() => {
+    setCurrentPage(prev => Math.min(prev, Math.max(pageCount, 1)));
+  }, [pageCount]);
   
   if (loading) {
     return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
@@ -219,7 +406,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
             </div>
             {areFiltersVisible && (
                 <div className="p-4 bg-gray-50 rounded-lg border border-gray-200 animate-fade-in-down">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                         <select 
                             value={filterEstado}
                             onChange={e => setFilterEstado(e.target.value)}
@@ -252,6 +439,18 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
                             <option value="">Todos los Usuarios</option>
                             {userList.map(user => <option key={user} value={user}>{user}</option>)}
                         </select>
+                        <select
+                          value={filterMonth}
+                          onChange={e => {
+                            setFilterMonth(e.target.value);
+                            setFetchLimit(INITIAL_FETCH_LIMIT);
+                          }}
+                          className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
+                          aria-label="Filtrar por mes y año"
+                        >
+                          <option value="">Todos los meses</option>
+                          {monthYearOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                        </select>
                     </div>
                 </div>
             )}
@@ -260,8 +459,8 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
         <EncomiendaList
           encomiendas={paginatedEncomiendas}
           onEdit={handleOpenModal}
-          onDeleteSuccess={fetchEncomiendas}
-          onUpdateSuccess={fetchEncomiendas}
+          onDeleteSuccess={refreshEncomiendas}
+          onUpdateSuccess={refreshEncomiendas}
         />
 
         {/* Pagination Controls */}
@@ -278,11 +477,11 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
                     Página {currentPage} de {pageCount}
                 </span>
                 <button
-                    onClick={() => setCurrentPage(prev => Math.min(prev + 1, pageCount))}
-                    disabled={currentPage === pageCount}
+                  onClick={handleNextPage}
+                  disabled={isLoadingMore || (currentPage === pageCount && !hasMoreFromServer)}
                     className="px-4 py-2 bg-gray-200 text-gray-800 font-semibold rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
-                    Siguiente
+                  {isLoadingMore ? 'Cargando...' : 'Siguiente'}
                 </button>
             </div>
         )}

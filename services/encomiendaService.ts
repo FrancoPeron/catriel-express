@@ -41,6 +41,31 @@ export const getEncomiendas = async (limit: number = 50): Promise<Encomienda[]> 
   } as Encomienda));
 };
 
+export const getEncomiendasByMonth = async (month: string): Promise<Encomienda[]> => {
+  const [yearRaw, monthRaw] = month.split('-').map(Number);
+
+  if (!yearRaw || !monthRaw || monthRaw < 1 || monthRaw > 12) {
+    return [];
+  }
+
+  const startDate = new Date(yearRaw, monthRaw - 1, 1, 0, 0, 0, 0);
+  const endDate = new Date(yearRaw, monthRaw, 1, 0, 0, 0, 0);
+
+  const startTimestamp = firebase.firestore.Timestamp.fromDate(startDate);
+  const endTimestamp = firebase.firestore.Timestamp.fromDate(endDate);
+
+  const snapshot = await encomiendasCollection
+    .where('fechaCreacion', '>=', startTimestamp)
+    .where('fechaCreacion', '<', endTimestamp)
+    .orderBy('fechaCreacion', 'desc')
+    .get();
+
+  return snapshot.docs.map(doc => ({
+    id: doc.id,
+    ...doc.data(),
+  } as Encomienda));
+};
+
 export const addEncomienda = async (encomienda: Omit<Encomienda, 'id' | 'numeroComprobante'>): Promise<string> => {
   if (!navigator.onLine) {
     const tempId = `offline_${Date.now()}`;
