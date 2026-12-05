@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Catriel Express",
+    "slug": "catriel-express",
+    "scheme": "catrielexpress",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.catrielexpress.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#f1f5f9"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.catrielexpress.app"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "Catriel Express",
+      "shortName": "Catriel Express",
+      "themeColor": "#f59e0b",
+      "backgroundColor": "#f1f5f9",
+      "lang": "es",
+      "favicon": "./assets/icon.png"
+    },
+    "plugins": [
+      "expo-web-browser",
+      "@react-native-community/datetimepicker",
+      "@react-native-google-signin/google-signin"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d8aedd9f-7ec4-46dd-845a-170f309c330b"
+      }
+    }
+  }
+}

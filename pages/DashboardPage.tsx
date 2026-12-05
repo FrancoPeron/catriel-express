@@ -1,524 +1,308 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Timestamp } from 'firebase/firestore';
 import { Encomienda, EstadoEnvio, AbonoEn, PagoEn } from '../types';
 import EncomiendaList from '../components/EncomiendaList';
 import EncomiendaForm from '../components/EncomiendaForm';
-import Spinner from '../components/Spinner';
-import { getEncomiendas, getEncomiendasByMonth, getOfflineQueue } from '../services/encomiendaService';
-import firebase from 'firebase/compat/app';
+import { getEncomiendasPage, getOfflineQueue } from '../services/encomiendaService';
+import { Button, SelectField, colors, showAlert, styles } from '../components/native';
 
 const ITEMS_PER_PAGE = 25;
-const INITIAL_FETCH_LIMIT = 200;
-const FETCH_STEP = 25;
-const MONTH_OPTIONS = [
-  { value: '01', label: 'Enero' },
-  { value: '02', label: 'Febrero' },
-  { value: '03', label: 'Marzo' },
-  { value: '04', label: 'Abril' },
-  { value: '05', label: 'Mayo' },
-  { value: '06', label: 'Junio' },
-  { value: '07', label: 'Julio' },
-  { value: '08', label: 'Agosto' },
-  { value: '09', label: 'Septiembre' },
-  { value: '10', label: 'Octubre' },
-  { value: '11', label: 'Noviembre' },
-  { value: '12', label: 'Diciembre' },
-];
-const START_FILTER_YEAR = 2025;
-const START_FILTER_MONTH = 10;
+const PAGE_SIZE = 25;
+const FIRST_MONTH = '2025-10';
+const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
-interface DashboardPageProps {
-  isSyncing: boolean;
-}
+const makeMonthOptions = () => {
+  const current = new Date();
+  const first = new Date(Number(FIRST_MONTH.slice(0, 4)), Number(FIRST_MONTH.slice(5)) - 1, 1);
+  const options: { label: string; value: string }[] = [];
+  for (const date = new Date(current.getFullYear(), current.getMonth(), 1); date >= first; date.setMonth(date.getMonth() - 1)) {
+    const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    options.push({ value, label: `${monthNames[date.getMonth()]} ${date.getFullYear()}` });
+  }
+  return options;
+};
 
-const DashboardPage: React.FC<DashboardPageProps> = ({ isSyncing }) => {
+const statusOrder: Record<EstadoEnvio, number> = {
+  [EstadoEnvio.Sincronizando]: 0,
+  [EstadoEnvio.EnCamino]: 1,
+  [EstadoEnvio.EnEntrega]: 2,
+  [EstadoEnvio.Entregado]: 3,
+};
+
+const DashboardPage = ({ isSyncing }: { isSyncing: boolean }) => {
   const [encomiendas, setEncomiendas] = useState<Encomienda[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const [selectedEncomienda, setSelectedEncomienda] = useState<Encomienda | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterEstado, setFilterEstado] = useState<string>('');
-  const [filterAbono, setFilterAbono] = useState<string>('');
-  const [filterPagoEn, setFilterPagoEn] = useState<string>('');
-  const [filterUser, setFilterUser] = useState<string>('');
-  const [filterMonth, setFilterMonth] = useState<string>('');
-  const [currentDate, setCurrentDate] = useState(() => new Date());
-  const [areFiltersVisible, setAreFiltersVisible] = useState(false);
+  const [filterEstado, setFilterEstado] = useState('');
+  const [filterAbono, setFilterAbono] = useState('');
+  const [filterPagoEn, setFilterPagoEn] = useState('');
+  const [filterUser, setFilterUser] = useState('');
+  const [filterMonth, setFilterMonth] = useState('');
+  const [filtersVisible, setFiltersVisible] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [fetchLimit, setFetchLimit] = useState(INITIAL_FETCH_LIMIT);
   const [hasMoreFromServer, setHasMoreFromServer] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const cursorRef = useRef<Parameters<typeof getEncomiendasPage>[1]>(null);
+  const encomiendasRef = useRef<Encomienda[]>([]);
+  const listRef = useRef<ScrollView>(null);
+  const searchInputRef = useRef<TextInput>(null);
+  const { width } = useWindowDimensions();
+  const isPhone = width < 600;
+  const [searchFocused, setSearchFocused] = useState(false);
 
-  const fetchEncomiendas = useCallback(async (limitToFetch: number, showInitialLoader: boolean = true) => {
-    if (showInitialLoader) {
-      setLoading(true);
-    } else {
-      setIsLoadingMore(true);
-    }
+  const loadData = useCallback(async (showLoader = true, append = false) => {
+    if (showLoader) setLoading(true);
+    if (append) setLoadingMore(true);
     try {
-      const serverData = await getEncomiendas(limitToFetch);
-      const offlineQueue = getOfflineQueue();
-
-      const offlineDataMap = new Map<string, Encomienda>();
+      const page = await getEncomiendasPage(PAGE_SIZE, append ? cursorRef.current : null, filterMonth || undefined);
+      const serverData = page.items;
+      const queue = await getOfflineQueue();
+      const offlineMap = new Map<string, Encomienda>();
       const idsToDelete = new Set<string>();
-
-      offlineQueue.forEach(action => {
-        if (action.type === 'CREATE') {
-            const offlineEncomienda: Encomienda = {
-                ...action.payload,
-                id: action.tempId,
-                isOffline: true,
-                estado: EstadoEnvio.Sincronizando,
-                numeroComprobante: 0, // Placeholder
-                fechaCreacion: action.payload.fechaCreacion,
-            };
-            offlineDataMap.set(action.tempId, offlineEncomienda);
-        } else if (action.type === 'UPDATE' && action.payload.id) {
-            const existing = offlineDataMap.get(action.payload.id) || serverData.find(e => e.id === action.payload.id);
-            if (existing) {
-                offlineDataMap.set(action.payload.id, { ...existing, ...action.payload.changes, isOffline: true });
-            }
-        } else if (action.type === 'DELETE') {
-            idsToDelete.add(action.payload.id);
-            offlineDataMap.delete(action.payload.id);
-        }
-      });
-      
-      const combinedData = serverData.filter(e => e.id && !idsToDelete.has(e.id)).map(e => {
-          if (offlineDataMap.has(e.id!)) {
-              const offlineChanges = offlineDataMap.get(e.id!);
-              offlineDataMap.delete(e.id!); // Remove so it's not duplicated
-              return { ...e, ...offlineChanges };
-          }
-          return e;
-      });
-
-      const finalData = [...Array.from(offlineDataMap.values()), ...combinedData];
-
-      // FIX: Robustly reconstruct Timestamp objects from plain JS objects from localStorage.
-      // This prevents the "x.fechaCreacion.toDate is not a function" crash.
-      const hydratedData = finalData.map(e => {
-        // Check if fechaCreacion is a plain object from JSON.parse and needs reconstruction
-        if (e.fechaCreacion && typeof e.fechaCreacion.seconds === 'number' && typeof e.fechaCreacion.nanoseconds === 'number' && typeof e.fechaCreacion.toDate !== 'function') {
-            return {
-                ...e,
-                fechaCreacion: new firebase.firestore.Timestamp(e.fechaCreacion.seconds, e.fechaCreacion.nanoseconds)
-            };
-        }
-        return e;
-      });
-
-      setEncomiendas(hydratedData);
-      setHasMoreFromServer(serverData.length >= limitToFetch);
-    } catch (error) {
-      console.error("Error fetching encomiendas:", error);
-    } finally {
-      if (showInitialLoader) {
-        setLoading(false);
-      } else {
-        setIsLoadingMore(false);
-      }
-    }
-  }, []);
-
-  const fetchEncomiendasByMonthFilter = useCallback(async (month: string, showInitialLoader: boolean = true) => {
-    if (showInitialLoader) {
-      setLoading(true);
-    } else {
-      setIsLoadingMore(true);
-    }
-
-    try {
-      const serverData = await getEncomiendasByMonth(month);
-      const offlineQueue = getOfflineQueue();
-
-      const offlineDataMap = new Map<string, Encomienda>();
-      const idsToDelete = new Set<string>();
-
-      const isWithinSelectedMonth = (fecha: any) => {
-        if (!fecha || typeof fecha.toDate !== 'function') {
-          return false;
-        }
-
-        const date = fecha.toDate();
-        const year = date.getFullYear();
-        const monthNumber = String(date.getMonth() + 1).padStart(2, '0');
-        return `${year}-${monthNumber}` === month;
+      const existingData = append ? encomiendasRef.current : [];
+      const baseData = [...existingData, ...serverData];
+      const selectedMonth = (value: Timestamp) => {
+        const date = value.toDate();
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}` === filterMonth;
       };
 
-      offlineQueue.forEach(action => {
+      for (const action of queue) {
         if (action.type === 'CREATE') {
-            if (!isWithinSelectedMonth(action.payload.fechaCreacion)) {
-              return;
-            }
-
-            const offlineEncomienda: Encomienda = {
-                ...action.payload,
-                id: action.tempId,
-                isOffline: true,
-                estado: EstadoEnvio.Sincronizando,
-                numeroComprobante: 0,
-                fechaCreacion: action.payload.fechaCreacion,
-            };
-            offlineDataMap.set(action.tempId, offlineEncomienda);
-        } else if (action.type === 'UPDATE' && action.payload.id) {
-            const existing = offlineDataMap.get(action.payload.id) || serverData.find(e => e.id === action.payload.id);
-            if (existing) {
-                offlineDataMap.set(action.payload.id, { ...existing, ...action.payload.changes, isOffline: true });
-            }
-        } else if (action.type === 'DELETE') {
-            idsToDelete.add(action.payload.id);
-            offlineDataMap.delete(action.payload.id);
+          if (filterMonth && !selectedMonth(action.payload.fechaCreacion)) continue;
+          offlineMap.set(action.tempId, {
+            ...action.payload,
+            id: action.tempId,
+            isOffline: true,
+            estado: EstadoEnvio.Sincronizando,
+            numeroComprobante: 0,
+          });
+        } else if (action.type === 'UPDATE') {
+          const existing = offlineMap.get(action.payload.id) || baseData.find(item => item.id === action.payload.id);
+          if (existing) offlineMap.set(action.payload.id, { ...existing, ...action.payload.changes, isOffline: true });
+        } else {
+          idsToDelete.add(action.payload.id);
+          offlineMap.delete(action.payload.id);
         }
-      });
+      }
 
-      const combinedData = serverData.filter(e => e.id && !idsToDelete.has(e.id)).map(e => {
-          if (offlineDataMap.has(e.id!)) {
-              const offlineChanges = offlineDataMap.get(e.id!);
-              offlineDataMap.delete(e.id!);
-              return { ...e, ...offlineChanges };
-          }
-          return e;
-      });
-
-      const finalData = [...Array.from(offlineDataMap.values()), ...combinedData];
-
-      const hydratedData = finalData.map(e => {
-        if (e.fechaCreacion && typeof e.fechaCreacion.seconds === 'number' && typeof e.fechaCreacion.nanoseconds === 'number' && typeof e.fechaCreacion.toDate !== 'function') {
-            return {
-                ...e,
-                fechaCreacion: new firebase.firestore.Timestamp(e.fechaCreacion.seconds, e.fechaCreacion.nanoseconds)
-            };
-        }
-        return e;
-      });
-
-      setEncomiendas(hydratedData);
-      setHasMoreFromServer(false);
+      const online = baseData
+        .filter(item => item.id && !idsToDelete.has(item.id))
+        .map(item => {
+          const pending = offlineMap.get(item.id!);
+          if (!pending) return item;
+          offlineMap.delete(item.id!);
+          return { ...item, ...pending };
+        });
+      const nextEncomiendas = [...offlineMap.values(), ...online];
+      encomiendasRef.current = nextEncomiendas;
+      setEncomiendas(nextEncomiendas);
+      cursorRef.current = page.cursor;
+      setHasMoreFromServer(page.hasMore);
     } catch (error) {
-      console.error("Error fetching encomiendas by month:", error);
+      console.error('Error al cargar encomiendas:', error);
+      showAlert('Error', 'No se pudieron cargar las encomiendas. Verificá tu conexión e intentá nuevamente.');
     } finally {
-      if (showInitialLoader) {
-        setLoading(false);
-      } else {
-        setIsLoadingMore(false);
-      }
+      setLoading(false);
+      setRefreshing(false);
+      setLoadingMore(false);
     }
-  }, []);
+  }, [filterMonth]);
 
-  const refreshEncomiendas = useCallback(() => {
-    if (filterMonth) {
-      fetchEncomiendasByMonthFilter(filterMonth, true);
-      return;
-    }
-
-    fetchEncomiendas(fetchLimit, true);
-  }, [fetchEncomiendas, fetchEncomiendasByMonthFilter, fetchLimit, filterMonth]);
-  
-  // Refetch when sync is complete
   useEffect(() => {
-    if(!isSyncing) {
-      if (filterMonth) {
-        fetchEncomiendasByMonthFilter(filterMonth, true);
-      } else {
-        fetchEncomiendas(fetchLimit, true);
-      }
-    }
-  }, [isSyncing, fetchEncomiendas, fetchEncomiendasByMonthFilter, filterMonth]);
+    if (!isSyncing) void loadData();
+  }, [isSyncing, loadData]);
 
-  
-  // Reset to first page when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, filterEstado, filterAbono, filterUser, filterPagoEn, filterMonth]);
+  const refresh = () => {
+    setRefreshing(true);
+    void loadData(false);
+  };
 
-  const userList = useMemo(() => {
-    const users = new Set<string>();
-    encomiendas.forEach(e => {
-        if (e.recibioUsuario) users.add(e.recibioUsuario);
-        if (e.entregoUsuario) users.add(e.entregoUsuario);
+  const users = useMemo(() => {
+    const unique = new Set<string>();
+    encomiendas.forEach(item => {
+      if (item.recibioUsuario) unique.add(item.recibioUsuario);
+      if (item.entregoUsuario) unique.add(item.entregoUsuario);
     });
-    return Array.from(users).sort();
+    return Array.from(unique).sort();
   }, [encomiendas]);
 
-  const monthYearOptions = useMemo(() => {
-    const options: Array<{ value: string; label: string }> = [];
-    const endYear = currentDate.getFullYear();
-    const endMonth = currentDate.getMonth() + 1;
+  const filtered = useMemo(() => {
+    const search = searchTerm.trim().toLocaleLowerCase('es-AR');
+    return encomiendas
+      .filter(item => !search || [
+        item.remitente,
+        item.destinatario,
+        item.domicilio,
+        item.remitenteDomicilio,
+        item.observaciones,
+        String(item.numeroComprobante || ''),
+      ].some(value => String(value || '').toLocaleLowerCase('es-AR').includes(search)))
+      .filter(item => !filterEstado || item.estado === filterEstado)
+      .filter(item => !filterAbono || item.abonoEn === filterAbono)
+      .filter(item => !filterPagoEn || item.pagoEn === filterPagoEn)
+      .filter(item => !filterUser || item.recibioUsuario === filterUser || item.entregoUsuario === filterUser)
+      .sort((a, b) => {
+        const stateDifference = (statusOrder[a.estado] ?? 99) - (statusOrder[b.estado] ?? 99);
+        if (stateDifference) return stateDifference;
+        if (a.isOffline !== b.isOffline) return a.isOffline ? -1 : 1;
+        return (b.numeroComprobante || 0) - (a.numeroComprobante || 0);
+      });
+  }, [encomiendas, searchTerm, filterEstado, filterAbono, filterPagoEn, filterUser]);
 
-    for (let year = endYear; year >= START_FILTER_YEAR; year--) {
-      const monthStart = year === endYear ? endMonth : 12;
-      const monthEnd = year === START_FILTER_YEAR ? START_FILTER_MONTH : 1;
+  const pageCount = Math.ceil(filtered.length / ITEMS_PER_PAGE);
+  const visibleItems = filtered.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+  useEffect(() => setCurrentPage(1), [searchTerm, filterEstado, filterAbono, filterPagoEn, filterUser, filterMonth]);
+  useEffect(() => setCurrentPage(page => Math.min(page, Math.max(pageCount, 1))), [pageCount]);
 
-      for (let month = monthStart; month >= monthEnd; month--) {
-        const monthValue = String(month).padStart(2, '0');
-        const monthName = MONTH_OPTIONS.find(m => m.value === monthValue)?.label || monthValue;
-        options.push({
-          value: `${year}-${monthValue}`,
-          label: `${monthName} ${year}`,
-        });
-      }
-    }
-
-    return options;
-  }, [currentDate]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setCurrentDate(new Date());
-    }, 60 * 60 * 1000);
-
-    return () => window.clearInterval(timer);
-  }, []);
-
-
-  const handleOpenModal = (encomienda: Encomienda | null = null) => {
-    setSelectedEncomienda(encomienda);
-    setIsModalOpen(true);
+  const openNewForm = () => {
+    setSelectedEncomienda(null);
+    setIsFormOpen(true);
   };
-
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
+  const openEditForm = (item: Encomienda) => {
+    setSelectedEncomienda(item);
+    setIsFormOpen(true);
+  };
+  const closeForm = () => {
+    setIsFormOpen(false);
     setSelectedEncomienda(null);
   };
-
   const handleSave = () => {
-    handleCloseModal();
-    // Optimistically update UI by refetching
-    refreshEncomiendas();
+    closeForm();
+    void loadData();
   };
 
-  const handleNextPage = async () => {
-    if (filterMonth) {
-      if (currentPage < pageCount) {
-        setCurrentPage(prev => prev + 1);
-      }
-      return;
-    }
-
+  const nextPage = async () => {
     if (currentPage < pageCount) {
-      setCurrentPage(prev => prev + 1);
+      setCurrentPage(page => page + 1);
       return;
     }
-
-    if (!hasMoreFromServer || isLoadingMore) {
-      return;
-    }
-
-    const nextLimit = fetchLimit + FETCH_STEP;
-    setFetchLimit(nextLimit);
-    await fetchEncomiendas(nextLimit, false);
-    setCurrentPage(prev => prev + 1);
-  };
-  
-  const handleSearchFocus = () => {
-    searchInputRef.current?.focus();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!hasMoreFromServer || loading || loadingMore) return;
+    await loadData(false, true);
   };
 
-  const statusOrder = {
-      [EstadoEnvio.Sincronizando]: 0,
-      [EstadoEnvio.EnCamino]: 1,
-      [EstadoEnvio.EnEntrega]: 2,
-      [EstadoEnvio.Entregado]: 3,
-  };
-
-  const filteredEncomiendas = useMemo(() => {
-    return encomiendas
-      .filter(e => {
-        const search = searchTerm.toLowerCase();
-        // Asegurarse de que las propiedades existen antes de llamar a toLowerCase()
-        const remitente = e.remitente || '';
-        const destinatario = e.destinatario || '';
-        const domicilio = e.domicilio || '';
-        const remitenteDomicilio = e.remitenteDomicilio || '';
-        const observaciones = e.observaciones || '';
-        const numeroComprobante = String(e.numeroComprobante || '');
-        
-        return (
-          remitente.toLowerCase().includes(search) ||
-          destinatario.toLowerCase().includes(search) ||
-          domicilio.toLowerCase().includes(search) ||
-          remitenteDomicilio.toLowerCase().includes(search) ||
-          observaciones.toLowerCase().includes(search) ||
-          numeroComprobante.includes(search)
-        );
-      })
-      .filter(e => filterEstado === '' || e.estado === filterEstado)
-      .filter(e => filterAbono === '' || e.abonoEn === filterAbono)
-      .filter(e => filterPagoEn === '' || e.pagoEn === filterPagoEn)
-      .filter(e => filterUser === '' || e.recibioUsuario === filterUser || e.entregoUsuario === filterUser)
-      .sort((a, b) => {
-          const orderA = statusOrder[a.estado] ?? 99;
-          const orderB = statusOrder[b.estado] ?? 99;
-          if (orderA !== orderB) {
-            return orderA - orderB;
-          }
-          // For offline items without a real date yet, keep them at the top.
-          if (a.isOffline && !b.isOffline) return -1;
-          if (!a.isOffline && b.isOffline) return 1;
-
-          return (b.numeroComprobante || 0) - (a.numeroComprobante || 0);
-      });
-  }, [encomiendas, searchTerm, filterEstado, filterAbono, filterUser, filterPagoEn]);
-
-  const pageCount = Math.ceil(filteredEncomiendas.length / ITEMS_PER_PAGE);
-  const paginatedEncomiendas = useMemo(() => {
-    return filteredEncomiendas.slice(
-      (currentPage - 1) * ITEMS_PER_PAGE,
-      currentPage * ITEMS_PER_PAGE
-    );
-  }, [filteredEncomiendas, currentPage]);
-
-  useEffect(() => {
-    setCurrentPage(prev => Math.min(prev, Math.max(pageCount, 1)));
-  }, [pageCount]);
-  
-  if (loading) {
-    return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
-  }
-  
   return (
-    <div className="container mx-auto p-0 md:p-8">
-      <div className="bg-slate-100 sm:bg-white p-4 sm:p-6 sm:rounded-2xl sm:shadow-lg">
-        {/* Filters and Search */}
-        <div className="mb-8 space-y-4">
-            <div className="flex gap-4">
-                <input
-                    ref={searchInputRef}
-                    type="text"
-                    placeholder="Buscar por N°, nombre, dirección..."
-                    value={searchTerm}
-                    onChange={e => setSearchTerm(e.target.value)}
-                    className="flex-grow w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                />
-                <button
-                    onClick={() => setAreFiltersVisible(prev => !prev)}
-                    className={`flex-shrink-0 flex items-center justify-center gap-2 px-4 py-2 border rounded-lg transition-colors ${areFiltersVisible ? 'bg-primary-100 border-primary-400 text-primary-700' : 'bg-white border-gray-300 hover:bg-gray-50'}`}
-                    aria-label="Mostrar filtros"
-                    aria-expanded={areFiltersVisible}
-                >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2a1 1 0 01-.293.707L16 11.414V16a1 1 0 01-.293.707l-2 2A1 1 0 0113 18v-1.586l-1.707-1.707A1 1 0 0111 14V11.414L3.293 6.707A1 1 0 013 6V4z" />
-                    </svg>
-                    <span className="hidden md:inline font-semibold">Filtros</span>
-                </button>
-            </div>
-            {areFiltersVisible && (
-                <div className="p-4 bg-gray-50 rounded-lg border border-gray-200 animate-fade-in-down">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                        <select 
-                            value={filterEstado}
-                            onChange={e => setFilterEstado(e.target.value)}
-                            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                        >
-                            <option value="">Todos los Estados</option>
-                            {Object.values(EstadoEnvio).map(estado => <option key={estado} value={estado}>{estado}</option>)}
-                        </select>
-                        <select 
-                            value={filterAbono}
-                            onChange={e => setFilterAbono(e.target.value)}
-                            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                        >
-                            <option value="">Todos los Abonos</option>
-                            {Object.values(AbonoEn).map(pago => <option key={pago} value={pago}>{pago}</option>)}
-                        </select>
-                        <select 
-                            value={filterPagoEn}
-                            onChange={e => setFilterPagoEn(e.target.value)}
-                            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                        >
-                            <option value="">Todos los Pagos</option>
-                            {Object.values(PagoEn).map(pago => <option key={pago} value={pago}>{pago}</option>)}
-                        </select>
-                        <select 
-                            value={filterUser}
-                            onChange={e => setFilterUser(e.target.value)}
-                            className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                        >
-                            <option value="">Todos los Usuarios</option>
-                            {userList.map(user => <option key={user} value={user}>{user}</option>)}
-                        </select>
-                        <select
-                          value={filterMonth}
-                          onChange={e => {
-                            setFilterMonth(e.target.value);
-                            setFetchLimit(INITIAL_FETCH_LIMIT);
-                          }}
-                          className="custom-select w-full pl-4 pr-10 py-2 border bg-white border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-                          aria-label="Filtrar por mes y año"
-                        >
-                          <option value="">Todos los meses</option>
-                          {monthYearOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                        </select>
-                    </div>
-                </div>
+    <View style={styles.screen}>
+      <ScrollView
+        ref={listRef}
+        contentContainerStyle={[styles.content, dashboardStyles.content]}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
+      >
+        <View style={[dashboardStyles.panel, isPhone && dashboardStyles.phonePanel]}>
+          <View style={dashboardStyles.searchRow}>
+            <TextInput
+              ref={searchInputRef}
+              placeholder="Buscar por N°, nombre, dirección..."
+              placeholderTextColor={colors.placeholder}
+              value={searchTerm}
+              onChangeText={setSearchTerm}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              style={[styles.field, dashboardStyles.searchField, searchFocused && dashboardStyles.focusedField]}
+              returnKeyType="search"
+              accessibilityLabel="Buscar encomiendas por número, nombre o dirección"
+            />
+            {isPhone ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={filtersVisible ? 'Ocultar filtros' : 'Mostrar filtros'}
+                accessibilityState={{ expanded: filtersVisible }}
+                onPress={() => setFiltersVisible(value => !value)}
+                style={({ pressed }) => [dashboardStyles.filterButton, pressed && dashboardStyles.pressedButton]}
+              >
+                <View style={dashboardStyles.filterIcon}>
+                  <View style={[dashboardStyles.filterLine, { width: 18 }]} />
+                  <View style={[dashboardStyles.filterLine, { width: 12 }]} />
+                  <View style={[dashboardStyles.filterLine, { width: 6 }]} />
+                </View>
+              </Pressable>
+            ) : (
+              <Button title={filtersVisible ? 'Ocultar filtros' : '▽  Filtros'} compact variant="outline" onPress={() => setFiltersVisible(value => !value)} />
             )}
-        </div>
+          </View>
+          {filtersVisible && (
+            <View style={dashboardStyles.filters}>
+              <SelectField label="Estado" value={filterEstado} options={[{ label: 'Todos los estados', value: '' }, ...Object.values(EstadoEnvio).map(value => ({ label: value, value }))]} onChange={setFilterEstado} />
+              <SelectField label="Abono" value={filterAbono} options={[{ label: 'Todos los abonos', value: '' }, ...Object.values(AbonoEn).map(value => ({ label: value, value }))]} onChange={setFilterAbono} />
+              <SelectField label="Pago en" value={filterPagoEn} options={[{ label: 'Todos los pagos', value: '' }, ...Object.values(PagoEn).map(value => ({ label: value, value }))]} onChange={setFilterPagoEn} />
+              <SelectField label="Usuario" value={filterUser} options={[{ label: 'Todos los usuarios', value: '' }, ...users.map(value => ({ label: value, value }))]} onChange={setFilterUser} />
+              <SelectField label="Mes" value={filterMonth} options={[{ label: 'Todos los meses', value: '' }, ...makeMonthOptions()]} onChange={setFilterMonth} />
+            </View>
+          )}
 
-        <EncomiendaList
-          encomiendas={paginatedEncomiendas}
-          onEdit={handleOpenModal}
-          onDeleteSuccess={refreshEncomiendas}
-          onUpdateSuccess={refreshEncomiendas}
-        />
+          {loading && !encomiendas.length
+            ? <Text style={styles.muted}>Cargando encomiendas...</Text>
+            : <EncomiendaList
+                encomiendas={visibleItems}
+                onEdit={openEditForm}
+                onDeleteSuccess={() => void loadData()}
+                onUpdateSuccess={() => void loadData()}
+              />}
 
-        {/* Pagination Controls */}
-        {pageCount > 1 && (
-            <div className="flex justify-center items-center gap-4 mt-8">
-                <button
-                    onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                    disabled={currentPage === 1}
-                    className="px-4 py-2 bg-gray-200 text-gray-800 font-semibold rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                    Anterior
-                </button>
-                <span className="text-gray-600 font-medium">
-                    Página {currentPage} de {pageCount}
-                </span>
-                <button
-                  onClick={handleNextPage}
-                  disabled={isLoadingMore || (currentPage === pageCount && !hasMoreFromServer)}
-                    className="px-4 py-2 bg-gray-200 text-gray-800 font-semibold rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  {isLoadingMore ? 'Cargando...' : 'Siguiente'}
-                </button>
-            </div>
-        )}
+          {(pageCount > 1 || hasMoreFromServer) && (
+            <View style={dashboardStyles.pagination}>
+              <Button title="Anterior" compact variant="secondary" disabled={currentPage <= 1} onPress={() => setCurrentPage(page => Math.max(1, page - 1))} />
+              <Text style={styles.muted}>Página {currentPage} de {Math.max(pageCount, 1)}</Text>
+              <Button title={loadingMore ? 'Cargando...' : currentPage === pageCount && hasMoreFromServer ? 'Cargar más' : 'Siguiente'} compact variant="secondary" disabled={loading || loadingMore || (currentPage === pageCount && !hasMoreFromServer)} onPress={() => void nextPage()} />
+            </View>
+          )}
+        </View>
+      </ScrollView>
 
-      </div>
-
-      <div className="fixed bottom-8 right-8 flex flex-col-reverse sm:flex-row items-center gap-3">
-        <button
-          onClick={handleSearchFocus}
-          className="bg-primary-500 text-white rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300"
-          aria-label="Buscar Encomienda"
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Crear nueva encomienda"
+        onPress={openNewForm}
+        style={({ pressed }) => [dashboardStyles.fab, isPhone && dashboardStyles.fabAboveSearch, pressed && { opacity: 0.82, transform: [{ scale: 0.96 }] }]}
+      >
+        <Text style={dashboardStyles.fabText}>+</Text>
+      </Pressable>
+      {isPhone && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Buscar encomiendas"
+          onPress={() => {
+            listRef.current?.scrollTo({ y: 0, animated: true });
+            searchInputRef.current?.focus();
+          }}
+          style={({ pressed }) => [dashboardStyles.fab, dashboardStyles.searchFab, pressed && { opacity: 0.82, transform: [{ scale: 0.96 }] }]}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-        </button>
-        <button
-          onClick={() => handleOpenModal()}
-          className="bg-primary-500 text-white rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300"
-          aria-label="Nueva Encomienda"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-          </svg>
-        </button>
-      </div>
-
-      {isModalOpen && (
-        <EncomiendaForm
-          isOpen={isModalOpen}
-          onClose={handleCloseModal}
-          onSave={handleSave}
-          encomienda={selectedEncomienda}
-        />
+          <View style={dashboardStyles.searchIcon}>
+            <View style={dashboardStyles.searchIconLens} />
+            <View style={dashboardStyles.searchIconHandle} />
+          </View>
+        </Pressable>
       )}
-    </div>
+
+      <EncomiendaForm isOpen={isFormOpen} onClose={closeForm} onSave={handleSave} encomienda={selectedEncomienda} />
+    </View>
   );
 };
+
+const dashboardStyles = StyleSheet.create({
+  content: { width: '100%', maxWidth: 1000, alignSelf: 'center', paddingHorizontal: 14, paddingTop: 16, paddingBottom: 170 },
+  panel: { padding: 24, borderRadius: 20, backgroundColor: colors.surface, gap: 18 },
+  phonePanel: { padding: 0, borderRadius: 0, backgroundColor: 'transparent', gap: 30 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  searchField: { flex: 1, minHeight: 48, borderRadius: 8, paddingHorizontal: 16, paddingVertical: 10, fontSize: 15 },
+  focusedField: { borderColor: colors.primaryDark },
+  filterButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: colors.surface },
+  filterIcon: { height: 20, justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 },
+  filterLine: { height: 2, borderRadius: 1, backgroundColor: '#111827' },
+  pressedButton: { backgroundColor: '#f8fafc' },
+  filters: { gap: 14 },
+  pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, flexWrap: 'wrap', paddingTop: 8 },
+  fab: { position: 'absolute', right: 22, bottom: 22, width: 60, height: 60, alignItems: 'center', justifyContent: 'center', borderRadius: 30, backgroundColor: colors.primary, elevation: 6, shadowColor: '#0f172a', shadowOpacity: 0.2, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  fabAboveSearch: { bottom: 96 },
+  searchFab: { bottom: 22 },
+  fabText: { color: colors.onPrimary, fontSize: 36, lineHeight: 42, fontWeight: '400', marginTop: -3 },
+  searchIcon: { width: 24, height: 24, position: 'relative' },
+  searchIconLens: { position: 'absolute', top: 1, left: 1, width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: colors.onPrimary },
+  searchIconHandle: { position: 'absolute', width: 9, height: 2, right: 0, bottom: 3, borderRadius: 1, backgroundColor: colors.onPrimary, transform: [{ rotate: '45deg' }] },
+});
 
 export default DashboardPage;

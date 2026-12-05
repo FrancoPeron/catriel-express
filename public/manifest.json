@@ -1,7 +1,7 @@
 {
   "short_name": "Catriel Express",
   "name": "Catriel Express",
-  "description": "Una aplicación web para gestionar encomiendas y paquetería, con seguimiento de estado, firmas digitales, generación de comprobantes y resúmenes de cuenta para administradores.",
+  "description": "Gestión y seguimiento de encomiendas de Catriel Express.",
   "icons": [
     {
       "src": "/logo-icon-pwa.svg",
@@ -14,9 +14,9 @@
       "sizes": "512x512"
     }
   ],
-  "start_url": ".",
+  "start_url": "/",
   "display": "standalone",
   "scope": "/",
   "theme_color": "#f59e0b",
-  "background_color": "#f3f4f6"
+  "background_color": "#f1f5f9"
 }

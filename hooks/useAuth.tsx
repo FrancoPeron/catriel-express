@@ -1,15 +1,20 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
-import firebase from 'firebase/compat/app';
-import { auth, googleProvider } from '../firebase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  onAuthStateChanged,
+  signOut,
+  User,
+} from 'firebase/auth';
+import React, { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { auth } from '../firebase';
 import { UserProfile } from '../types';
-import { getUserProfile, handleUserProfileCreation } from '../services/userService';
+import { handleUserProfileCreation, isAdminEmail } from '../services/userService';
+import { signInWithGoogle } from '../services/googleSignIn';
+import { showAlert } from '../components/native';
 
 const USER_PROFILE_KEY = 'catriel-express-user-profile';
-
 interface AuthContextType {
-  user: firebase.User | null;
+  user: User | null;
   userProfile: UserProfile | null;
-  setUserProfile: (profile: UserProfile | null) => void;
   isAdmin: boolean;
   loading: boolean;
   login: () => Promise<void>;
@@ -18,107 +23,71 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<firebase.User | null>(null);
-  const [userProfile, setInternalUserProfile] = useState<UserProfile | null>(() => {
-    try {
-        const item = window.localStorage.getItem(USER_PROFILE_KEY);
-        return item ? JSON.parse(item) : null;
-    } catch (error) {
-        console.warn("Error reading user profile from localStorage", error);
-        return null;
-    }
-  });
+export const AuthProvider = ({ children }: { children: ReactNode }) => {
+  const [user, setUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const setUserProfile = useCallback((profile: UserProfile | null) => {
-    setInternalUserProfile(profile);
+  const cacheProfile = useCallback(async (profile: UserProfile | null) => {
+    setUserProfile(profile);
     if (profile) {
-        localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
+      await AsyncStorage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
     } else {
-        localStorage.removeItem(USER_PROFILE_KEY);
+      await AsyncStorage.removeItem(USER_PROFILE_KEY);
     }
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      await auth.signOut();
-      setUserProfile(null); // Explicitly clear profile on logout
-    } catch (error) {
-      console.error("Error signing out:", error);
+    await signOut(auth);
+    await cacheProfile(null);
+  }, [cacheProfile]);
+
+  useEffect(() => onAuthStateChanged(auth, async firebaseUser => {
+    setUser(firebaseUser);
+    if (!firebaseUser) {
+      await cacheProfile(null);
+      setLoading(false);
+      return;
     }
-  }, [setUserProfile]);
 
-  useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged(async (firebaseUser) => {
-        if (firebaseUser) {
-            setUser(firebaseUser);
-            // Immediately use cached profile if available, for offline startup
-            const cachedProfileStr = localStorage.getItem(USER_PROFILE_KEY);
-            if (cachedProfileStr) {
-                const cachedProfile = JSON.parse(cachedProfileStr);
-                if (cachedProfile.uid === firebaseUser.uid) {
-                    setInternalUserProfile(cachedProfile);
-                } else {
-                    setUserProfile(null); // Mismatch, clear it
-                }
-            }
-            
-            // If online, fetch latest profile from Firestore
-            if (navigator.onLine) {
-                try {
-                    await handleUserProfileCreation(firebaseUser, ['francomatiasperon@gmail.com']);
-                    const freshProfile = await getUserProfile(firebaseUser.uid);
-
-                    if (freshProfile && (freshProfile.isBlocked || freshProfile.isDeleted)) {
-                        alert('Tu cuenta ha sido bloqueada o eliminada. Contacta a un administrador.');
-                        await logout();
-                    } else {
-                        setUserProfile(freshProfile);
-                    }
-                } catch (err) {
-                    console.error("Error fetching user profile, using cached data if available.", err);
-                }
-            }
-            setLoading(false);
-        } else {
-            // User is signed out.
-            setUser(null);
-            // Only clear the profile if we are ONLINE. 
-            // This prevents logging out the user if the app starts or reloads offline.
-            // The profile is explicitly cleared in the logout function anyway.
-            if (navigator.onLine) {
-                setUserProfile(null);
-            }
-            setLoading(false);
-        }
-    });
-    return unsubscribe;
-  }, [setUserProfile, logout]);
-
-  const login = async () => {
     try {
-      await auth.signInWithPopup(googleProvider);
-    } catch (error) {
-      console.error("Error during Google sign-in:", error);
-    }
-  };
-  
-  const isAdmin = userProfile?.role === 'Admin';
-  const value = { user, userProfile, setUserProfile, isAdmin, loading, login, logout };
+      const cachedJson = await AsyncStorage.getItem(USER_PROFILE_KEY);
+      const cached = cachedJson ? JSON.parse(cachedJson) as UserProfile : null;
+      const hasCachedProfile = cached?.uid === firebaseUser.uid;
+      if (hasCachedProfile) setUserProfile(cached);
+      if (hasCachedProfile) setLoading(false);
 
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    {/* FIX: Corrected typo in closing tag from Auth-Context to AuthContext */}
-    </AuthContext.Provider>
-  );
+      const freshProfile = await handleUserProfileCreation(firebaseUser);
+      if (freshProfile.isBlocked || freshProfile.isDeleted) {
+        showAlert('Cuenta no disponible', 'Tu cuenta ha sido bloqueada o eliminada. Contacta a un administrador.');
+        await signOut(auth);
+        await cacheProfile(null);
+      } else {
+        await cacheProfile(freshProfile);
+      }
+    } catch (error) {
+      console.error('No se pudo actualizar el perfil del usuario:', error);
+    } finally {
+      setLoading(false);
+    }
+  }), [cacheProfile]);
+
+  const login = useCallback(() => signInWithGoogle(), []);
+
+  const value = useMemo(() => ({
+    user,
+    userProfile,
+    isAdmin: userProfile?.role === 'Admin' || isAdminEmail(user?.email),
+    loading,
+    login,
+    logout,
+  }), [user, userProfile, loading, login, logout]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = (): AuthContextType => {
   const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (!context) throw new Error('useAuth debe usarse dentro de AuthProvider');
   return context;
 };

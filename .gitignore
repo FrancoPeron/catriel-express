@@ -11,6 +11,14 @@ node_modules
 dist
 dist-ssr
 *.local
+.expo
+web-build
+android
+ios
+.env
+.env.*
+!.env.example
+.eas
 
 # Editor directories and files
 .vscode/*

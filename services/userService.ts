@@ -1,65 +1,65 @@
-
+import { User } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
 import { db } from '../firebase';
-import firebase from 'firebase/compat/app';
 import { UserProfile } from '../types';
 
-const usersCollection = db.collection('users');
+const usersCollection = collection(db, 'users');
+const ADMIN_EMAILS = ['francomatiasperon@gmail.com'];
 
-// This function is called from the auth hook on login
-export const handleUserProfileCreation = async (user: firebase.User, adminEmails: string[]): Promise<void> => {
-    const userRef = usersCollection.doc(user.uid);
-    const snapshot = await userRef.get();
+export const isAdminEmail = (email?: string | null): boolean =>
+  !!email && ADMIN_EMAILS.some(adminEmail => adminEmail.toLocaleLowerCase('es-AR') === email.toLocaleLowerCase('es-AR'));
 
-    if (!snapshot.exists) {
-        // User is logging in for the first time, create a profile
-        const initialRole = adminEmails.includes(user.email || '') ? 'Admin' : 'Empleado';
-        const newUserProfile: UserProfile = {
-            uid: user.uid,
-            email: user.email || '',
-            displayName: user.displayName || 'Sin Nombre',
-            photoURL: user.photoURL || '',
-            role: initialRole,
-            isBlocked: false,
-            isDeleted: false,
-        };
-        await userRef.set(newUserProfile);
-    } else {
-        // User exists, ensure the special user is an Admin.
-        const userProfile = snapshot.data() as UserProfile;
-        if (adminEmails.includes(userProfile.email)) {
-            if (userProfile.role !== 'Admin') {
-                await userRef.update({ role: 'Admin' });
-            }
-        }
-    }
+export const handleUserProfileCreation = async (user: User, adminEmails: string[] = ADMIN_EMAILS): Promise<UserProfile> => {
+  const userRef = doc(db, 'users', user.uid);
+  const snapshot = await getDoc(userRef);
+  if (!snapshot.exists()) {
+    const profile: UserProfile = {
+      uid: user.uid,
+      email: user.email || '',
+      displayName: user.displayName || 'Sin Nombre',
+      photoURL: user.photoURL || '',
+      role: adminEmails.some(email => email.toLocaleLowerCase('es-AR') === (user.email || '').toLocaleLowerCase('es-AR')) ? 'Admin' : 'Empleado',
+      isBlocked: false,
+      isDeleted: false,
+    };
+    await setDoc(userRef, profile);
+    return profile;
+  }
+
+  const profile = snapshot.data() as UserProfile;
+  if (adminEmails.some(email => email.toLocaleLowerCase('es-AR') === profile.email.toLocaleLowerCase('es-AR')) && profile.role !== 'Admin') {
+    await updateDoc(userRef, { role: 'Admin' });
+    return { ...profile, role: 'Admin' };
+  }
+  return profile;
 };
 
 export const getUserProfile = async (uid: string): Promise<UserProfile | null> => {
-    const userRef = usersCollection.doc(uid);
-    const snapshot = await userRef.get();
-
-    if (snapshot.exists) {
-        return snapshot.data() as UserProfile;
-    }
-    return null;
+  const snapshot = await getDoc(doc(db, 'users', uid));
+  return snapshot.exists() ? snapshot.data() as UserProfile : null;
 };
 
 export const getAllUsers = async (): Promise<UserProfile[]> => {
-    const snapshot = await usersCollection.orderBy('displayName').get();
-    return snapshot.docs
-        .map(doc => doc.data() as UserProfile)
-        .filter(user => !user.isDeleted); // Do not show soft-deleted users
+  const snapshot = await getDocs(query(usersCollection, orderBy('displayName')));
+  return snapshot.docs
+    .map(item => item.data() as UserProfile)
+    .filter(user => !user.isDeleted);
 };
 
-export const updateUserRole = async (uid: string, role: 'Admin' | 'Empleado'): Promise<void> => {
-    return usersCollection.doc(uid).update({ role });
-};
+export const updateUserRole = (uid: string, role: 'Admin' | 'Empleado'): Promise<void> =>
+  updateDoc(doc(db, 'users', uid), { role });
 
-export const toggleUserBlockStatus = async (uid: string, isBlocked: boolean): Promise<void> => {
-    return usersCollection.doc(uid).update({ isBlocked });
-};
+export const toggleUserBlockStatus = (uid: string, isBlocked: boolean): Promise<void> =>
+  updateDoc(doc(db, 'users', uid), { isBlocked });
 
-export const softDeleteUser = async (uid: string): Promise<void> => {
-    // We don't actually delete the user from Firebase Auth, just mark as deleted in our collection
-    return usersCollection.doc(uid).update({ isDeleted: true, isBlocked: true });
-};
+export const softDeleteUser = (uid: string): Promise<void> =>
+  updateDoc(doc(db, 'users', uid), { isDeleted: true, isBlocked: true });

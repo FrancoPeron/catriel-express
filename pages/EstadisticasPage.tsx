@@ -1,342 +1,297 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { getEncomiendas } from '../services/encomiendaService';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Encomienda, AbonoEn, UserProfile } from '../types';
-import Spinner from '../components/Spinner';
+import { getEncomiendasByDateRange } from '../services/encomiendaService';
 import { exportToExcel } from '../services/excelService';
+import { getAllUsers, softDeleteUser, toggleUserBlockStatus, updateUserRole } from '../services/userService';
 import { useAuth } from '../hooks/useAuth';
-import { getAllUsers, updateUserRole, toggleUserBlockStatus, softDeleteUser } from '../services/userService';
-import firebase from 'firebase/compat/app';
+import { AppModal, Button, Divider, LoadingView, colors, confirmAction, showAlert, styles } from '../components/native';
 
-const UserManagementSection: React.FC = () => {
-    const { user: currentUser } = useAuth();
-    const [users, setUsers] = useState<UserProfile[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
-    const dropdownRefs = useRef<Record<string, HTMLDivElement | null>>({});
+const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const displayDate = (date: Date | null) => date ? date.toLocaleDateString('es-AR') : 'Seleccionar fecha';
+const money = (value: number) => `$${value.toLocaleString('es-AR')}`;
 
-    const fetchUsers = useCallback(() => {
-        setLoading(true);
-        getAllUsers()
-            .then(setUsers)
-            .catch(err => {
-                console.error("Error fetching users:", err);
-                alert("No se pudo cargar la lista de usuarios.");
-            })
-            .finally(() => setLoading(false));
-    }, []);
-
-    useEffect(() => {
-        fetchUsers();
-    }, [fetchUsers]);
-
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (openDropdownId && dropdownRefs.current[openDropdownId] && !dropdownRefs.current[openDropdownId]!.contains(event.target as Node)) {
-                setOpenDropdownId(null);
-            }
-        };
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, [openDropdownId]);
-
-    const handleAction = async (action: () => Promise<void>, successMessage: string, errorMessage: string) => {
-        try {
-            await action();
-            // alert(successMessage); // Optional: uncomment for feedback
-            fetchUsers();
-        } catch (error) {
-            console.error(errorMessage, error);
-            alert(errorMessage);
-        } finally {
-            setOpenDropdownId(null);
-        }
-    };
-
-    const handleRoleChange = (uid: string, newRole: 'Admin' | 'Empleado') => {
-        if (window.confirm(`¿Seguro que quieres cambiar el rol de este usuario a ${newRole}?`)) {
-            handleAction(() => updateUserRole(uid, newRole), 'Rol actualizado', 'Error al cambiar el rol.');
-        } else {
-            setOpenDropdownId(null);
-        }
-    };
-
-    const handleBlockToggle = (uid: string, isBlocked: boolean) => {
-        const actionText = isBlocked ? 'desbloquear' : 'bloquear';
-        if (window.confirm(`¿Seguro que quieres ${actionText} a este usuario?`)) {
-            handleAction(() => toggleUserBlockStatus(uid, !isBlocked), `Usuario ${actionText}`, `Error al ${actionText} al usuario.`);
-        } else {
-            setOpenDropdownId(null);
-        }
-    };
-
-    const handleDeleteUser = (uid: string) => {
-        if (window.confirm("¿Seguro que quieres eliminar a este usuario? Esta acción no se puede deshacer.")) {
-            handleAction(() => softDeleteUser(uid), 'Usuario eliminado', 'Error al eliminar al usuario.');
-        } else {
-            setOpenDropdownId(null);
-        }
-    };
-
-    if (loading) {
-        return (
-            <section className="bg-white p-6 rounded-xl shadow-lg">
-                <h2 className="text-2xl font-semibold text-gray-700 mb-6">Gestión de Usuarios</h2>
-                <div className="flex justify-center items-center h-40">
-                    <Spinner />
-                </div>
-            </section>
-        );
-    }
-
-    return (
-        <section className="bg-white p-6 rounded-xl shadow-lg">
-            <h2 className="text-2xl font-semibold text-gray-700 mb-6">Gestión de Usuarios</h2>
-            <div className="space-y-4">
-                {users.map(user => {
-                    const isCurrentUser = user.uid === currentUser?.uid;
-                    return (
-                        <div key={user.uid} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border hover:bg-gray-100 transition-colors">
-                            <div className="flex items-center gap-4">
-                                <img src={user.photoURL || `https://ui-avatars.com/api/?name=${user.displayName}&background=fde68a&color=b45309`} alt={user.displayName} className="w-12 h-12 rounded-full object-cover" />
-                                <div>
-                                    <p className="font-bold text-gray-800">{user.displayName} {isCurrentUser && <span className="text-xs font-normal text-primary-600">(Tú)</span>}</p>
-                                    <p className="text-sm text-gray-500">{user.email}</p>
-                                    <span className={`mt-1 inline-block px-2 py-0.5 text-xs font-semibold rounded-full ${user.role === 'Admin' ? 'bg-primary-100 text-primary-800' : 'bg-gray-200 text-gray-800'}`}>
-                                        {user.role}
-                                    </span>
-                                    {user.isBlocked && (
-                                        <span className="ml-2 mt-1 inline-block px-2 py-0.5 text-xs font-semibold rounded-full bg-red-100 text-red-800">
-                                            Bloqueado
-                                        </span>
-                                    )}
-                                </div>
-                            </div>
-                            
-                            {!isCurrentUser && (
-                                <div className="relative">
-                                    <button onClick={() => setOpenDropdownId(openDropdownId === user.uid ? null : user.uid)} className="p-2 text-gray-500 hover:text-gray-800 hover:bg-gray-200 rounded-full focus:outline-none focus:ring-2 focus:ring-primary-400">
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-                                        </svg>
-                                    </button>
-                                    {openDropdownId === user.uid && (
-                                        // FIX: Corrected the `ref` callback to ensure a void return type, resolving a TypeScript error.
-                                        <div ref={el => { dropdownRefs.current[user.uid] = el; }} className="origin-top-right absolute right-0 mt-2 w-56 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 z-10">
-                                            <div className="py-1" role="menu" aria-orientation="vertical">
-                                                {user.role === 'Empleado' ? (
-                                                    <a href="#" onClick={(e) => { e.preventDefault(); handleRoleChange(user.uid, 'Admin'); }} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" role="menuitem">Hacer Administrador</a>
-                                                ) : (
-                                                    <a href="#" onClick={(e) => { e.preventDefault(); handleRoleChange(user.uid, 'Empleado'); }} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" role="menuitem">Hacer Empleado</a>
-                                                )}
-                                                
-                                                <a href="#" onClick={(e) => { e.preventDefault(); handleBlockToggle(user.uid, !!user.isBlocked); }} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" role="menuitem">{user.isBlocked ? 'Desbloquear Usuario' : 'Bloquear Usuario'}</a>
-                                                
-                                                <div className="border-t my-1"></div>
-                                                
-                                                <a href="#" onClick={(e) => { e.preventDefault(); handleDeleteUser(user.uid); }} className="block px-4 py-2 text-sm text-red-600 font-semibold hover:bg-red-50" role="menuitem">Eliminar Usuario</a>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
-        </section>
-    );
+type Summary = {
+  total: number;
+  count: number;
+  cash: number;
+  cashCount: number;
+  transfer: number;
+  transferCount: number;
+  account: number;
+  accountCount: number;
 };
 
+const summarize = (items: Encomienda[]): Summary => {
+  const cash = items.filter(item => item.abonoEn === AbonoEn.Efectivo);
+  const transfer = items.filter(item => item.abonoEn === AbonoEn.Transferencia);
+  const account = items.filter(item => item.abonoEn === AbonoEn.CuentaCorriente);
+  return {
+    total: items.reduce((total, item) => total + (Number(item.precio) || 0), 0),
+    count: items.length,
+    cash: cash.reduce((total, item) => total + (Number(item.precio) || 0), 0),
+    cashCount: cash.length,
+    transfer: transfer.reduce((total, item) => total + (Number(item.precio) || 0), 0),
+    transferCount: transfer.length,
+    account: account.reduce((total, item) => total + (Number(item.precio) || 0), 0),
+    accountCount: account.length,
+  };
+};
 
-const EstadisticasPage: React.FC = () => {
-    const [encomiendas, setEncomiendas] = useState<Encomienda[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [startDate, setStartDate] = useState('');
-    const [endDate, setEndDate] = useState('');
+const StatCard = ({ title, value, detail }: { title: string; value: string | number; detail: string }) => (
+  <View style={[styles.card, { flex: 1, minWidth: '44%', borderLeftWidth: 4, borderLeftColor: colors.primary }]}>
+    <Text style={{ color: colors.muted, fontSize: 14, fontWeight: '600' }}>{title}</Text>
+    <Text style={{ color: colors.text, fontSize: 27, fontWeight: '800', marginTop: 5 }}>{value}</Text>
+    <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>{detail}</Text>
+  </View>
+);
 
-    const fetchEncomiendas = useCallback(() => {
-        setLoading(true);
-        // Set limit to 0 to fetch all encomiendas for accurate stats
-        getEncomiendas(0)
-            .then(data => {
-                const hydratedData = data.map(e => {
-                    // Check if fechaCreacion is a plain object from JSON.parse and needs reconstruction
-                    if (e.fechaCreacion && typeof e.fechaCreacion.seconds === 'number' && typeof e.fechaCreacion.nanoseconds === 'number' && typeof e.fechaCreacion.toDate !== 'function') {
-                        return {
-                            ...e,
-                            fechaCreacion: new firebase.firestore.Timestamp(e.fechaCreacion.seconds, e.fechaCreacion.nanoseconds)
-                        };
-                    }
-                    return e;
-                });
-                setEncomiendas(hydratedData);
-                setLoading(false);
-            })
-            .catch(error => {
-                console.error("Error fetching encomiendas:", error);
-                setLoading(false);
-            });
-    }, []);
+const UserManagement = () => {
+  const { user: currentUser } = useAuth();
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
 
-    useEffect(() => {
-        fetchEncomiendas();
-    }, [fetchEncomiendas]);
-    
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+  const loadUsers = useCallback(async () => {
+    setLoadError(false);
+    try {
+      const result = await getAllUsers();
+      setUsers(result);
+    } catch (error) {
+      console.error('Error al cargar usuarios:', error);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-    const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-    
-    const resumenHoy = useMemo(() => {
-        const encomiendasHoy = encomiendas.filter(e => {
-            const fecha = e.fechaCreacion.toDate();
-            fecha.setHours(0, 0, 0, 0);
-            return fecha.getTime() === today.getTime();
-        });
+  useEffect(() => { void loadUsers(); }, [loadUsers]);
 
-        const hoyEfectivo = encomiendasHoy.filter(e => e.abonoEn === AbonoEn.Efectivo);
-        const hoyTransferencia = encomiendasHoy.filter(e => e.abonoEn === AbonoEn.Transferencia);
-        const hoyCC = encomiendasHoy.filter(e => e.abonoEn === AbonoEn.CuentaCorriente);
+  const runUserAction = async (action: () => Promise<void>, message: string) => {
+    try {
+      await action();
+      setSelectedUser(null);
+      await loadUsers();
+    } catch (error) {
+      console.error(message, error);
+      showAlert('Error', message);
+    }
+  };
 
-        return {
-            total: encomiendasHoy.reduce((acc, curr) => acc + curr.precio, 0),
-            cantidad: encomiendasHoy.length,
-            efectivo: hoyEfectivo.reduce((acc, curr) => acc + curr.precio, 0),
-            cantidadEfectivo: hoyEfectivo.length,
-            transferencia: hoyTransferencia.reduce((acc, curr) => acc + curr.precio, 0),
-            cantidadTransferencia: hoyTransferencia.length,
-            cuentaCorriente: hoyCC.reduce((acc, curr) => acc + curr.precio, 0),
-            cantidadCC: hoyCC.length,
-        };
-    }, [encomiendas, today]);
+  const changeRole = async (item: UserProfile) => {
+    const nextRole = item.role === 'Admin' ? 'Empleado' : 'Admin';
+    if (!await confirmAction('Cambiar rol', `¿Querés cambiar este usuario a ${nextRole}?`)) return;
+    await runUserAction(() => updateUserRole(item.uid, nextRole), 'No se pudo cambiar el rol.');
+  };
 
-    const resumenMes = useMemo(() => {
-        const encomiendasMes = encomiendas.filter(e => e.fechaCreacion.toDate() >= startOfMonth);
-        
-        const mesEfectivo = encomiendasMes.filter(e => e.abonoEn === AbonoEn.Efectivo);
-        const mesTransferencia = encomiendasMes.filter(e => e.abonoEn === AbonoEn.Transferencia);
-        const mesCC = encomiendasMes.filter(e => e.abonoEn === AbonoEn.CuentaCorriente);
-        
-        return {
-            total: encomiendasMes.reduce((acc, curr) => acc + curr.precio, 0),
-            cantidad: encomiendasMes.length,
-            efectivo: mesEfectivo.reduce((acc, curr) => acc + curr.precio, 0),
-            cantidadEfectivo: mesEfectivo.length,
-            transferencia: mesTransferencia.reduce((acc, curr) => acc + curr.precio, 0),
-            cantidadTransferencia: mesTransferencia.length,
-            cuentaCorriente: mesCC.reduce((acc, curr) => acc + curr.precio, 0),
-            cantidadCC: mesCC.length,
-        };
-    }, [encomiendas, startOfMonth]);
-    
-    const handleGenerarExcel = () => {
-        let start, end;
-        let fileName = '';
+  const toggleBlock = async (item: UserProfile) => {
+    const action = item.isBlocked ? 'desbloquear' : 'bloquear';
+    if (!await confirmAction('Estado de usuario', `¿Querés ${action} a este usuario?`)) return;
+    await runUserAction(() => toggleUserBlockStatus(item.uid, !item.isBlocked), `No se pudo ${action} al usuario.`);
+  };
 
-        if (!startDate || !endDate) {
-            // Default to last full month
-            const now = new Date();
-            const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0);
-            end = new Date(endOfLastMonth);
-            end.setHours(23, 59, 59, 999);
+  const deleteUser = async (item: UserProfile) => {
+    if (!await confirmAction('Eliminar usuario', '¿Seguro que querés eliminar a este usuario? Esta acción no se puede deshacer.')) return;
+    await runUserAction(() => softDeleteUser(item.uid), 'No se pudo eliminar al usuario.');
+  };
 
-            start = new Date(endOfLastMonth.getFullYear(), endOfLastMonth.getMonth(), 1);
-            start.setHours(0, 0, 0, 0);
-            
-            const monthName = start.toLocaleString('es-AR', { month: 'long' });
-            const year = start.getFullYear();
-            fileName = `Resumen_${monthName}_${year}.xlsx`;
-        } else {
-            const parseDateAsLocal = (dateString: string) => {
-                const [year, month, day] = dateString.split('-').map(Number);
-                return new Date(year, month - 1, day);
-            };
-            start = parseDateAsLocal(startDate);
-            start.setHours(0, 0, 0, 0);
+  if (loading) return <View style={[styles.card, { alignItems: 'center' }]}><Text style={styles.muted}>Cargando usuarios...</Text></View>;
 
-            end = parseDateAsLocal(endDate);
-            end.setHours(23, 59, 59, 999);
-            fileName = `Resumen_${startDate}_a_${endDate}.xlsx`;
-        }
+  return (
+    <View style={[styles.card, { gap: 12 }]}>
+      <Text style={styles.sectionTitle}>Gestión de usuarios</Text>
+      {loadError && (
+        <View style={{ gap: 10 }}>
+          <Text style={{ color: colors.red, fontSize: 14 }}>No se pudo cargar la lista. Verificá los permisos de administrador y tu conexión.</Text>
+          <Button title="Reintentar" compact variant="outline" onPress={() => void loadUsers()} />
+        </View>
+      )}
+      {!users.length && <Text style={styles.muted}>No hay usuarios para mostrar.</Text>}
+      {users.map(item => {
+        const ownProfile = item.uid === currentUser?.uid;
+        return (
+          <View key={item.uid} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 9, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
+            {item.photoURL
+              ? <Image source={{ uri: item.photoURL }} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#fef3c7' }} />
+              : <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#fde68a', justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: colors.primaryDark, fontSize: 17, fontWeight: '800' }}>{item.displayName.slice(0, 1).toUpperCase()}</Text></View>}
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: colors.text, fontSize: 14, fontWeight: '700' }}>{item.displayName}{ownProfile ? ' (Vos)' : ''}</Text>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>{item.email}</Text>
+              <Text style={{ color: item.isBlocked ? colors.red : colors.primaryDark, fontSize: 12, fontWeight: '700' }}>{item.role}{item.isBlocked ? ' · Bloqueado' : ''}</Text>
+            </View>
+            {!ownProfile && <Button title="•••" compact variant="outline" onPress={() => setSelectedUser(item)} />}
+          </View>
+        );
+      })}
+      <AppModal visible={!!selectedUser} title="Administrar usuario" onClose={() => setSelectedUser(null)}>
+        {selectedUser && (
+          <View style={{ gap: 12 }}>
+            <Text style={styles.sectionTitle}>{selectedUser.displayName}</Text>
+            <Text style={styles.muted}>{selectedUser.email}</Text>
+            <Divider />
+            <Button title={selectedUser.role === 'Admin' ? 'Hacer empleado' : 'Hacer administrador'} variant="outline" onPress={() => void changeRole(selectedUser)} />
+            <Button title={selectedUser.isBlocked ? 'Desbloquear usuario' : 'Bloquear usuario'} variant="secondary" onPress={() => void toggleBlock(selectedUser)} />
+            <Button title="Eliminar usuario" variant="danger" onPress={() => void deleteUser(selectedUser)} />
+          </View>
+        )}
+      </AppModal>
+    </View>
+  );
+};
 
-        const dataToExport = encomiendas
-            .filter(e => {
-                const fecha = e.fechaCreacion.toDate();
-                return fecha >= start && fecha <= end;
-            })
-            .map(e => ({
-                'N°': e.numeroComprobante,
-                'Fecha': e.fechaCreacion.toDate().toLocaleDateString('es-AR'),
-                'Remitente': e.remitente,
-                'Destinatario': e.destinatario,
-                'Observaciones': e.observaciones,
-                'Estado': e.estado,
-                'Precio': e.precio,
-                'Abono En': e.abonoEn,
-                'Pago En': e.pagoEn,
-                'Recibió': e.recibioUsuario,
-                'Entregó': e.entregoUsuario || '',
-            }));
-        
-        if (dataToExport.length === 0) {
-            alert("No se encontraron encomiendas en el rango de fechas seleccionado.");
-            return;
-        }
-        
-        exportToExcel(dataToExport, fileName);
-    };
+const EstadisticasPage = () => {
+  const [monthEncomiendas, setMonthEncomiendas] = useState<Encomienda[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [startDate, setStartDate] = useState<Date | null>(null);
+  const [endDate, setEndDate] = useState<Date | null>(null);
+  const [dateTarget, setDateTarget] = useState<'start' | 'end' | null>(null);
 
-    if (loading) return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
+  const loadEncomiendas = useCallback(async (showLoader = true) => {
+    if (showLoader) setLoading(true);
+    setLoadError(false);
+    try {
+      const now = new Date();
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      setMonthEncomiendas(await getEncomiendasByDateRange(startOfMonth, now));
+    } catch (error) {
+      console.error('Error al cargar estadísticas:', error);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
-    const StatCard = ({ title, value, detail }: { title: string, value: string | number, detail?: string }) => (
-        <div className="bg-white p-6 rounded-xl shadow-md border-l-4 border-primary-400">
-            <h3 className="text-lg font-semibold text-gray-500">{title}</h3>
-            <p className="text-4xl font-bold text-gray-800 mt-2">{value}</p>
-            {detail && <p className="text-md text-gray-500 mt-2">{detail}</p>}
-        </div>
-    );
+  useEffect(() => { void loadEncomiendas(); }, [loadEncomiendas]);
 
-    return (
-        <div className="container mx-auto p-4 md:p-8 space-y-10">
-            <h1 className="text-4xl font-bold text-gray-800">Estadísticas</h1>
-            
-            <section>
-                <h2 className="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Rendimiento de Hoy</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <StatCard title="Ganancias" value={`$${resumenHoy.total.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidad} encomiendas`} />
-                    <StatCard title="Efectivo" value={`$${resumenHoy.efectivo.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidadEfectivo} encomiendas`} />
-                    <StatCard title="Transferencia" value={`$${resumenHoy.transferencia.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidadTransferencia} encomiendas`} />
-                    <StatCard title="Cuenta Corriente" value={`$${resumenHoy.cuentaCorriente.toLocaleString('es-AR')}`} detail={`${resumenHoy.cantidadCC} encomiendas`} />
-                </div>
-            </section>
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const todaySummary = useMemo(() => summarize(monthEncomiendas.filter(item => item.fechaCreacion.toDate() >= startOfToday)), [monthEncomiendas]);
+  const monthSummary = useMemo(() => summarize(monthEncomiendas.filter(item => item.fechaCreacion.toDate() >= startOfMonth)), [monthEncomiendas]);
 
-            <section>
-                <h2 className="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Rendimiento del Mes</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <StatCard title="Ganancias" value={`$${resumenMes.total.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidad} encomiendas`} />
-                    <StatCard title="Efectivo" value={`$${resumenMes.efectivo.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidadEfectivo} encomiendas`} />
-                    <StatCard title="Transferencia" value={`$${resumenMes.transferencia.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidadTransferencia} encomiendas`} />
-                    <StatCard title="Cuenta Corriente" value={`$${resumenMes.cuentaCorriente.toLocaleString('es-AR')}`} detail={`${resumenMes.cantidadCC} encomiendas`} />
-                </div>
-            </section>
+  const exportSummary = async () => {
+    if (startDate && endDate && startDate > endDate) {
+      showAlert('Rango de fechas inválido', 'La fecha inicial debe ser anterior o igual a la fecha final.');
+      return;
+    }
+    let start: Date;
+    let end: Date;
+    let fileName: string;
+    if (!startDate || !endDate) {
+      const previousMonth = new Date(now.getFullYear(), now.getMonth(), 0);
+      start = new Date(previousMonth.getFullYear(), previousMonth.getMonth(), 1);
+      end = new Date(previousMonth.getFullYear(), previousMonth.getMonth() + 1, 0, 23, 59, 59, 999);
+      const monthName = start.toLocaleString('es-AR', { month: 'long' });
+      fileName = `Resumen_${monthName}_${start.getFullYear()}.xlsx`;
+    } else {
+      start = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+      end = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate(), 23, 59, 59, 999);
+      fileName = `Resumen_${dateKey(start)}_a_${dateKey(end)}.xlsx`;
+    }
 
-            <section className="bg-white p-6 rounded-xl shadow-lg">
-                <h2 className="text-2xl font-semibold text-gray-700 mb-4">Exportar Resumen por Fecha</h2>
-                <div className="flex flex-col md:flex-row items-center gap-4">
-                    <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"/>
-                    <span className="text-gray-500">hasta</span>
-                    <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"/>
-                    <button onClick={handleGenerarExcel} className="bg-primary-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-300">Generar Excel</button>
-                </div>
-                 <p className="text-sm text-gray-500 mt-3">
-                    Si no se seleccionan fechas, se exportará el resumen del último mes completo.
-                </p>
-            </section>
-            
-            <UserManagementSection />
+    let rows;
+    try {
+      const items = await getEncomiendasByDateRange(start, end);
+      rows = items.map(item => ({
+        'N°': item.numeroComprobante,
+        'Fecha': item.fechaCreacion.toDate().toLocaleDateString('es-AR'),
+        'Remitente': item.remitente,
+        'Destinatario': item.destinatario,
+        'Observaciones': item.observaciones,
+        'Estado': item.estado,
+        'Precio': item.precio,
+        'Abono En': item.abonoEn,
+        'Pago En': item.pagoEn,
+        'Recibió': item.recibioUsuario,
+        'Entregó': item.entregoUsuario || '',
+      }));
+    } catch (error) {
+      console.error('Error al consultar encomiendas para exportar:', error);
+      showAlert('Error', 'No se pudieron consultar las encomiendas del período seleccionado.');
+      return;
+    }
+    if (!rows.length) {
+      showAlert('Sin resultados', 'No se encontraron encomiendas en el rango de fechas seleccionado.');
+      return;
+    }
+    try {
+      await exportToExcel(rows, fileName);
+    } catch (error) {
+      console.error('Error al exportar Excel:', error);
+      showAlert('Error', 'No se pudo generar o compartir el archivo Excel.');
+    }
+  };
 
-        </div>
-    );
+  const handleDateChange = (event: DateTimePickerEvent, date?: Date) => {
+    const target = dateTarget;
+    setDateTarget(null);
+    if (event.type === 'dismissed' || !date || !target) return;
+    if (target === 'start') setStartDate(date);
+    else setEndDate(date);
+  };
+
+  if (loading) return <LoadingView message="Cargando estadísticas..." />;
+
+  const SummaryGrid = ({ title, summary }: { title: string; summary: Summary }) => (
+    <View style={{ gap: 10 }}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <StatCard title="Ganancias" value={money(summary.total)} detail={`${summary.count} encomiendas`} />
+        <StatCard title="Efectivo" value={money(summary.cash)} detail={`${summary.cashCount} encomiendas`} />
+        <StatCard title="Transferencia" value={money(summary.transfer)} detail={`${summary.transferCount} encomiendas`} />
+        <StatCard title="Cuenta corriente" value={money(summary.account)} detail={`${summary.accountCount} encomiendas`} />
+      </View>
+    </View>
+  );
+
+  return (
+    <View style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadEncomiendas(false); }} tintColor={colors.primary} />}
+      >
+        <Text style={styles.title}>Estadísticas</Text>
+        {loadError && (
+          <View style={[styles.card, { gap: 10 }]}>
+            <Text style={{ color: colors.red, fontSize: 14 }}>No se pudieron cargar las encomiendas para las estadísticas. Verificá tu conexión e intentá nuevamente.</Text>
+            <Button title="Reintentar" compact variant="outline" onPress={() => void loadEncomiendas()} />
+          </View>
+        )}
+        <SummaryGrid title="Rendimiento de hoy" summary={todaySummary} />
+        <SummaryGrid title="Rendimiento del mes" summary={monthSummary} />
+
+        <View style={[styles.card, { gap: 12 }]}>
+          <Text style={styles.sectionTitle}>Exportar resumen por fecha</Text>
+          <Pressable style={{ gap: 5 }} onPress={() => setDateTarget('start')}>
+            <Text style={styles.label}>Desde</Text>
+            <Text style={styles.field}>{displayDate(startDate)}</Text>
+          </Pressable>
+          <Pressable style={{ gap: 5 }} onPress={() => setDateTarget('end')}>
+            <Text style={styles.label}>Hasta</Text>
+            <Text style={styles.field}>{displayDate(endDate)}</Text>
+          </Pressable>
+          <Button title="Generar y compartir Excel" onPress={() => void exportSummary()} />
+          <Text style={styles.muted}>Si no se seleccionan ambas fechas, se exportará el último mes completo.</Text>
+        </View>
+
+        <UserManagement />
+      </ScrollView>
+      {dateTarget && (
+        <DateTimePicker
+          value={dateTarget === 'start' ? startDate || new Date() : endDate || new Date()}
+          mode="date"
+          display="default"
+          onChange={handleDateChange}
+          maximumDate={new Date()}
+        />
+      )}
+    </View>
+  );
 };
 
 export default EstadisticasPage;

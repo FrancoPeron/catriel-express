@@ -1,404 +1,318 @@
-import React, { useState, useRef, useEffect, ReactNode, useCallback } from 'react';
-import { Encomienda, EstadoEnvio, Firma, AbonoEn, PagoEn } from '../types';
-import { deleteEncomienda, updateEncomienda, updateEncomiendaStatus } from '../services/encomiendaService';
-import { useAuth } from '../hooks/useAuth';
-import SignaturePad, { SignaturePadRef } from './SignaturePad';
-import Modal from './Modal';
+import React, { useRef, useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Encomienda, EstadoEnvio, AbonoEn, Firma, PagoEn } from '../types';
+import { deleteEncomienda, updateEncomienda, updateEncomiendaFirma, updateEncomiendaStatus } from '../services/encomiendaService';
 import { generatePdfFromTemplate } from '../services/pdfService';
-import { updateEncomiendaFirma } from '../services/encomiendaService';
+import { useAuth } from '../hooks/useAuth';
+import { AppModal, Button, Field, SelectField, colors, confirmAction, showAlert, styles } from './native';
+import SignaturePad, { SignaturePadRef } from './SignaturePad';
 
-const InfoField = ({ label, value }: { label: string, value: ReactNode }) => (
-  <div>
-      <p className="text-sm text-gray-500 uppercase font-semibold tracking-wide">{label}</p>
-      <p className="text-lg font-semibold text-gray-800 break-words">{value || 'N/A'}</p>
-  </div>
-);
-
-const ActionButton = ({ onClick, children, text, className, disabled, title }: { onClick: () => void | Promise<void>; children?: ReactNode; text: string; className?: string; disabled?: boolean; title?: string }) => (
-  <button onClick={onClick} disabled={disabled} title={title} className={`w-full md:w-auto flex items-center justify-center gap-2 px-4 py-3 text-base font-semibold rounded-lg hover:brightness-95 active:brightness-90 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 ${className}`}>
-      {children}
-      <span>{text}</span>
-  </button>
-);
-
-const EncomiendaDetailModal: React.FC<{
-    encomienda: Encomienda;
-    onClose: () => void;
-    onEdit: (encomienda: Encomienda) => void;
-    onStatusChange: (id: string, newStatus: EstadoEnvio) => Promise<void>;
-    onConfirmDelivery: (encomienda: Encomienda) => void;
-    onShare: (encomienda: Encomienda) => Promise<void>;
-    onDelete: (id: string) => Promise<void>;
-    isAdmin: boolean;
-}> = ({ encomienda, onClose, onEdit, onStatusChange, onConfirmDelivery, onShare, onDelete, isAdmin }) => {
-    return (
-        <Modal 
-            isOpen={!!encomienda} 
-            onClose={onClose} 
-            title={`Encomienda N° ${encomienda.numeroComprobante > 0 ? encomienda.numeroComprobante : 'Pendiente'}`}
-        >
-            <div className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
-                    <div>
-                        <h4 className="text-xl font-semibold text-gray-800 mb-3">Remitente</h4>
-                        <div className="space-y-4">
-                            <InfoField label="Nombre y Apellido" value={encomienda.remitente} />
-                            <InfoField label="Domicilio" value={encomienda.remitenteDomicilio} />
-                            <InfoField label="Teléfono" value={encomienda.remitenteTelefono} />
-                        </div>
-                    </div>
-                    <div className="md:border-l md:border-gray-200 md:pl-8">
-                        <h4 className="text-xl font-semibold text-gray-800 mb-3">Destinatario</h4>
-                        <div className="space-y-4">
-                            <InfoField label="Nombre y Apellido" value={encomienda.destinatario} />
-                            <InfoField label="Domicilio" value={encomienda.domicilio} />
-                            <InfoField label="Teléfono" value={encomienda.destinatarioTelefono} />
-                        </div>
-                    </div>
-                </div>
-                
-                <div className="border-t border-gray-200 pt-5">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                       <InfoField label="Dice Contener" value={encomienda.diceContener} />
-                       <InfoField label="Cantidad" value={encomienda.cantidad} />
-                       <InfoField label="Valor Declarado" value={`$${encomienda.valorDeclarado.toLocaleString('es-AR')}`} />
-                    </div>
-                </div>
-                
-                <div className="border-t border-gray-200 pt-5">
-                    <div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                            <InfoField label="Abono en" value={encomienda.abonoEn} />
-                            <InfoField label="Pago en" value={encomienda.pagoEn} />
-                            <InfoField label="Contrareembolso" value={`$${encomienda.contrareembolso.toLocaleString('es-AR')}`} />
-                            <InfoField label="Precio" value={<span className="font-bold text-green-600">${encomienda.precio.toLocaleString('es-AR')}</span>} />
-                        </div>
-                    </div>
-                </div>
-                
-                <div className="border-t border-gray-200 pt-5">
-                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                        <InfoField label="Recibió" value={encomienda.recibioUsuario} />
-                        {encomienda.entregoUsuario && <InfoField label="Entregó" value={encomienda.entregoUsuario} />}
-                     </div>
-                </div>
-
-                <div className="border-t border-gray-200 pt-5">
-                    <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-                        <div className="w-full flex flex-col md:flex-row items-center gap-4 flex-wrap justify-center md:justify-start">
-                            {encomienda.estado === EstadoEnvio.EnCamino && (
-                                <ActionButton onClick={() => onStatusChange(encomienda.id!, EstadoEnvio.EnEntrega)} text="En Entrega" className="bg-blue-100 text-blue-800" title="Marcar en Entrega">
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                                </ActionButton>
-                            )}
-                            {encomienda.estado === EstadoEnvio.EnEntrega && (
-                                <ActionButton onClick={() => onStatusChange(encomienda.id!, EstadoEnvio.EnCamino)} text="En Camino" className="bg-yellow-100 text-yellow-800" title="Marcar en Camino">
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13" /><polygon points="16 8 20 8 23 11 23 16 16 16 16 8" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" /></svg>
-                                </ActionButton>
-                            )}
-                            {(encomienda.estado === EstadoEnvio.EnCamino || encomienda.estado === EstadoEnvio.EnEntrega) && (
-                                <div className="w-full md:w-auto">
-                                    <ActionButton onClick={() => onConfirmDelivery(encomienda)} text="Entregar" className="bg-green-100 text-green-800" title="Confirmar Entrega">
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
-                                    </ActionButton>
-                                    <div className="w-full border-t border-gray-200 mt-4 md:hidden"></div>
-                                </div>
-                            )}
-                            <ActionButton onClick={() => onShare(encomienda)} text="Comprobante" className="bg-gray-100 text-gray-800" title="Compartir o Descargar Comprobante" disabled={encomienda.isOffline}>
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" /></svg>
-                            </ActionButton>
-                        </div>
-                        <div className="w-full border-t border-gray-200 md:hidden my-3"></div>
-                        <div className="w-full flex flex-col md:flex-row items-center gap-4 flex-wrap justify-center md:justify-end">
-                            <ActionButton onClick={() => onEdit(encomienda)} text="Editar" className="bg-gray-100 text-gray-800" disabled={(encomienda.estado === EstadoEnvio.Entregado && !isAdmin) || encomienda.isOffline} title="Editar Encomienda">
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002 2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                            </ActionButton>
-                            <ActionButton onClick={() => onDelete(encomienda.id!)} text="Borrar" className="bg-red-100 text-red-800" disabled={encomienda.estado === EstadoEnvio.Entregado && !isAdmin} title="Borrar Encomienda">
-                               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                            </ActionButton>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </Modal>
-    );
-};
-
-
-const EncomiendaList: React.FC<{
+type Props = {
   encomiendas: Encomienda[];
   onEdit: (encomienda: Encomienda) => void;
   onDeleteSuccess: () => void;
   onUpdateSuccess: () => void;
-}> = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess }) => {
-    
+};
+
+const dateText = (encomienda: Encomienda) => encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR');
+const money = (value: number | undefined) => `$${(value || 0).toLocaleString('es-AR')}`;
+
+const DetailField = ({ label, value, symbol }: { label: string; value?: string | number; symbol: string }) => (
+  <View style={detailStyles.field}>
+    <Text style={detailStyles.symbol} accessibilityElementsHidden>{symbol}</Text>
+    <View style={detailStyles.fieldCopy}>
+      <Text style={detailStyles.label}>{label}</Text>
+      <Text style={detailStyles.value}>{value || 'N/A'}</Text>
+    </View>
+  </View>
+);
+
+const DetailSection = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <View style={detailStyles.section}>
+    <Text style={detailStyles.sectionTitle}>{title}</Text>
+    <View style={detailStyles.sectionCard}>{children}</View>
+  </View>
+);
+
+const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess }: Props) => {
   const { user, isAdmin } = useAuth();
-  const [isFirmaModalOpen, setIsFirmaModalOpen] = useState(false);
-  const [isPagoDestinoModalOpen, setIsPagoDestinoModalOpen] = useState(false);
-  const [currentEncomienda, setCurrentEncomienda] = useState<Encomienda | null>(null);
-  const [detailModalEncomienda, setDetailModalEncomienda] = useState<Encomienda | null>(null);
-  const [abonoDestino, setAbonoDestino] = useState<AbonoEn>(AbonoEn.Efectivo);
-  const [aclaracion, setAclaracion] = useState('');
-  const deliverySignaturePadRef = useRef<SignaturePadRef>(null);
+  const { width } = useWindowDimensions();
+  const isPhone = width < 600;
+  const desktopDetail = Platform.OS === 'web' && width >= 720;
+  const signatureRef = useRef<SignaturePadRef>(null);
+  const [selected, setSelected] = useState<Encomienda | null>(null);
+  const [delivery, setDelivery] = useState<Encomienda | null>(null);
+  const [paymentAtDestination, setPaymentAtDestination] = useState(AbonoEn.Efectivo);
+  const [signatureName, setSignatureName] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const handleDelete = async (id: string) => {
-    if (window.confirm('¿Estás seguro de que quieres eliminar esta encomienda?')) {
-      try {
-        await deleteEncomienda(id);
-        alert('Encomienda eliminada con éxito');
-        setDetailModalEncomienda(null);
-        onDeleteSuccess();
-      } catch (error) {
-        console.error("Error deleting encomienda: ", error);
-        alert('Error al eliminar la encomienda');
-      }
-    }
-  };
-
-  const handleStatusChange = async (id: string, newStatus: EstadoEnvio) => {
+  const handleStatus = async (item: Encomienda, status: EstadoEnvio) => {
     try {
-      await updateEncomiendaStatus(id, newStatus, user?.displayName || user?.email || 'Desconocido');
-      setDetailModalEncomienda(null);
+      await updateEncomiendaStatus(item.id!, status, user?.displayName || user?.email || 'Desconocido');
+      setSelected(null);
       onUpdateSuccess();
     } catch (error) {
-      console.error("Error updating status: ", error);
-      alert('Error al actualizar el estado');
+      console.error('Error al actualizar el estado:', error);
+      showAlert('Error', 'No se pudo actualizar el estado.');
     }
   };
-  
-  const handleConfirmDeliveryClick = (encomienda: Encomienda) => {
-    setDetailModalEncomienda(null); // Close detail modal
-    setCurrentEncomienda(encomienda);
-    setAclaracion(encomienda.destinatario || '');
-    if (encomienda.pagoEn === PagoEn.Origen) {
-        setIsFirmaModalOpen(true);
-    } else {
-        setAbonoDestino(AbonoEn.Efectivo); // Reset default
-        setIsPagoDestinoModalOpen(true);
-    }
-  };
-  
-  const handleConfirmPagoDestino = async () => {
-    if (!currentEncomienda || !currentEncomienda.id) return;
+
+  const handleDelete = async (item: Encomienda) => {
+    if (!await confirmAction('Eliminar encomienda', '¿Estás seguro de que querés eliminar esta encomienda?')) return;
     try {
-        await updateEncomienda(currentEncomienda.id, { abonoEn: abonoDestino });
-        // Actualizar el estado local para que el siguiente paso (firma y PDF) tenga los datos correctos
-        setCurrentEncomienda(prev => prev ? { ...prev, abonoEn: abonoDestino } : null);
-        setIsPagoDestinoModalOpen(false);
-        setIsFirmaModalOpen(true);
+      await deleteEncomienda(item.id!);
+      setSelected(null);
+      onDeleteSuccess();
     } catch (error) {
-        console.error("Error updating payment method:", error);
-        alert('Error al actualizar el método de pago.');
+      console.error('Error al eliminar la encomienda:', error);
+      showAlert('Error', 'No se pudo eliminar la encomienda.');
     }
   };
 
-
-  const handleConfirmDeliveryWithSignature = useCallback(async () => {
-    if (!currentEncomienda || !currentEncomienda.id || !deliverySignaturePadRef.current) return;
-    
-    if (deliverySignaturePadRef.current.isEmpty()) {
-        alert("La firma es obligatoria para confirmar la entrega.");
-        return;
+  const handleShare = async (item: Encomienda) => {
+    try {
+      await generatePdfFromTemplate(item);
+    } catch (error) {
+      console.error('Error al compartir el comprobante:', error);
+      showAlert(
+        'Error al generar el comprobante',
+        error instanceof Error ? error.message : 'No se pudo generar o compartir el comprobante.',
+      );
     }
-    
-    const dataUrl = deliverySignaturePadRef.current.toDataURL();
-    if (!dataUrl) {
-      alert("No se pudo obtener la firma. Intente nuevamente.");
+  };
+
+  const openDelivery = (item: Encomienda) => {
+    setSelected(null);
+    setDelivery(item);
+    setPaymentAtDestination(AbonoEn.Efectivo);
+    setSignatureName(item.destinatario || '');
+    signatureRef.current?.clear();
+  };
+
+  const confirmDelivery = async () => {
+    if (!delivery?.id) return;
+    if (signatureRef.current?.isEmpty()) {
+      showAlert('Firma obligatoria', 'La firma es obligatoria para confirmar la entrega.');
       return;
     }
-
-    const finalAclaracion = aclaracion.trim() || currentEncomienda.destinatario;
-
-    const newFirma: Firma = {
+    setSaving(true);
+    try {
+      const dataUrl = await signatureRef.current?.toDataURL();
+      if (!dataUrl) throw new Error('No se pudo obtener la firma.');
+      const firma: Firma = {
         dataUrl,
-        aclaracion: finalAclaracion,
-        fecha: new Date().toISOString()
-    };
-    
-    try {
-        const encomiendaId = currentEncomienda.id;
-        await updateEncomiendaFirma(encomiendaId, newFirma, 'recibo');
-        const entregoUser = user?.displayName || user?.email || 'Desconocido';
-        await updateEncomiendaStatus(encomiendaId, EstadoEnvio.Entregado, entregoUser);
-        
-        setIsFirmaModalOpen(false);
-
-        const updatedEncomiendaForPdf: Encomienda = {
-            ...currentEncomienda,
-            abonoEn: currentEncomienda.pagoEn === PagoEn.Destino ? abonoDestino : currentEncomienda.abonoEn,
-            firmaRecibo: newFirma,
-            estado: EstadoEnvio.Entregado,
-            entregoUsuario: entregoUser,
-        };
-        
-        alert('Entrega confirmada y firma guardada con éxito.');
-        
-        if (window.confirm('¿Desea compartir o descargar el comprobante ahora?')) {
-            await handleShareOrDownloadPdf(updatedEncomiendaForPdf);
-        }
-
-        onUpdateSuccess();
-    } catch(error) {
-        console.error("Error confirming delivery: ", error);
-        alert('Error al confirmar la entrega y guardar la firma.');
-    }
-  }, [currentEncomienda, aclaracion, abonoDestino, user, onUpdateSuccess]);
-  
-  const handleShareOrDownloadPdf = async (encomienda: Encomienda) => {
-    try {
-        const pdfFile = await generatePdfFromTemplate(encomienda);
-        if (!pdfFile) return;
-
-        const shareData = {
-            files: [pdfFile],
-            title: `ID#${encomienda.numeroComprobante}-${encomienda.destinatario} - CatrielExpress.pdf`,
-            text: `Comprobante de la encomienda para ${encomienda.destinatario}.`,
-        };
-
-        // Check if Web Share API is supported and can share files
-        if (navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-            await navigator.share(shareData);
-        } else {
-            // Fallback for desktop or unsupported browsers
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(pdfFile);
-            link.download = pdfFile.name;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(link.href);
-            alert('Se ha iniciado la descarga del comprobante. Revise sus notificaciones o carpeta de descargas.');
-        }
-    } catch (error: any) {
-        // The share action can be cancelled by the user, which throws an AbortError.
-        // We don't want to show an error message for that.
-        if (error.name !== 'AbortError') {
-            console.error('Error al compartir o descargar el PDF:', error);
-            alert('No se pudo compartir o descargar el comprobante.');
-        }
+        aclaracion: signatureName.trim() || delivery.destinatario,
+        fecha: new Date().toISOString(),
+      };
+      if (delivery.pagoEn === PagoEn.Destino) {
+        await updateEncomienda(delivery.id, { abonoEn: paymentAtDestination });
+      }
+      await updateEncomiendaFirma(delivery.id, firma, 'recibo');
+      const entregoUsuario = user?.displayName || user?.email || 'Desconocido';
+      await updateEncomiendaStatus(delivery.id, EstadoEnvio.Entregado, entregoUsuario);
+      const completed = {
+        ...delivery,
+        abonoEn: delivery.pagoEn === PagoEn.Destino ? paymentAtDestination : delivery.abonoEn,
+        firmaRecibo: firma,
+        estado: EstadoEnvio.Entregado,
+        entregoUsuario,
+      };
+      setDelivery(null);
+      onUpdateSuccess();
+      if (await confirmAction('Entrega confirmada', '¿Querés compartir o descargar el comprobante ahora?')) {
+        await handleShare(completed);
+      }
+    } catch (error) {
+      console.error('Error al confirmar la entrega:', error);
+      showAlert('Error', 'No se pudo confirmar la entrega y guardar la firma.');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleEdit = (encomienda: Encomienda) => {
-      setDetailModalEncomienda(null);
-      onEdit(encomienda);
-  };
-
-  if (encomiendas.length === 0) {
-    return <p className="text-center text-gray-500 py-8">No se encontraron encomiendas.</p>;
-  }
-  
-  const getStatusBadge = (status: EstadoEnvio) => {
-    const baseClasses = 'px-3 py-1.5 text-base font-semibold rounded-full inline-block';
+  const statusStyle = (status: EstadoEnvio) => {
     switch (status) {
-        case EstadoEnvio.Entregado:
-            return `${baseClasses} bg-green-100 text-green-800`;
-        case EstadoEnvio.EnEntrega:
-            return `${baseClasses} bg-blue-100 text-blue-800`;
-        case EstadoEnvio.EnCamino:
-            return `${baseClasses} bg-yellow-100 text-yellow-800`;
-        case EstadoEnvio.Sincronizando:
-             return `${baseClasses} bg-purple-100 text-purple-800`;
-        default:
-            return `${baseClasses} bg-gray-100 text-gray-800`;
+      case EstadoEnvio.Entregado: return { backgroundColor: '#dcfce7', color: '#166534' };
+      case EstadoEnvio.EnEntrega: return { backgroundColor: '#dbeafe', color: '#1e40af' };
+      case EstadoEnvio.Sincronizando: return { backgroundColor: '#f3e8ff', color: '#6b21a8' };
+      default: return { backgroundColor: '#fef3c7', color: '#92400e' };
     }
   };
+
+  const detailFooter = selected && (
+    <View style={detailStyles.actions}>
+      {selected.estado === EstadoEnvio.EnCamino && <Button title="↔  En entrega" compact variant="outline" onPress={() => void handleStatus(selected, EstadoEnvio.EnEntrega)} style={detailStyles.actionButton} />}
+      {selected.estado === EstadoEnvio.EnEntrega && <Button title="↔  En camino" compact variant="outline" onPress={() => void handleStatus(selected, EstadoEnvio.EnCamino)} style={detailStyles.actionButton} />}
+      {(selected.estado === EstadoEnvio.EnCamino || selected.estado === EstadoEnvio.EnEntrega) && <Button title="✓  Entregar" compact variant="success" onPress={() => openDelivery(selected)} style={detailStyles.actionButton} />}
+      <Button title="▤  PDF" compact variant="outline" disabled={selected.isOffline} onPress={() => void handleShare(selected)} style={detailStyles.actionButton} />
+      <Button title="✎  Editar" compact variant="outline" disabled={selected.isOffline || (selected.estado === EstadoEnvio.Entregado && !isAdmin)} onPress={() => { setSelected(null); onEdit(selected); }} style={detailStyles.actionButton} />
+      <Button title="⌫  Eliminar" compact variant="danger" disabled={selected.estado === EstadoEnvio.Entregado && !isAdmin} onPress={() => void handleDelete(selected)} style={detailStyles.actionButton} />
+    </View>
+  );
+
+  const detailContent = selected && (
+    <View style={detailStyles.body}>
+      <View style={detailStyles.detailHeading}>
+        <View style={[listStyles.statusBadge, { backgroundColor: statusStyle(selected.estado).backgroundColor }]}>
+          <Text style={{ color: statusStyle(selected.estado).color, fontSize: 13, fontWeight: '700' }}>{selected.estado}</Text>
+        </View>
+        <Text style={detailStyles.price}>{money(selected.precio)}</Text>
+      </View>
+      <View style={desktopDetail ? detailStyles.partiesGrid : detailStyles.partyStack}>
+        <View style={desktopDetail ? detailStyles.partyColumn : undefined}>
+          <DetailSection title="DESTINATARIO">
+            <DetailField label="Nombre" value={selected.destinatario} symbol="♙" />
+            <DetailField label="Domicilio" value={selected.domicilio} symbol="⌖" />
+            {!!selected.destinatarioTelefono && <DetailField label="Teléfono" value={selected.destinatarioTelefono} symbol="☎" />}
+          </DetailSection>
+        </View>
+        <View style={desktopDetail ? detailStyles.partyColumn : undefined}>
+          <DetailSection title="REMITENTE">
+            <DetailField label="Nombre" value={selected.remitente} symbol="♙" />
+            <DetailField label="Domicilio" value={selected.remitenteDomicilio} symbol="⌖" />
+            {!!selected.remitenteTelefono && <DetailField label="Teléfono" value={selected.remitenteTelefono} symbol="☎" />}
+          </DetailSection>
+        </View>
+      </View>
+      <DetailSection title="CONTENIDO">
+        <DetailField label="Dice contener" value={selected.diceContener} symbol="◇" />
+        <DetailField label="Cantidad" value={`${selected.cantidad} bulto(s)`} symbol="▤" />
+        {!!selected.observaciones && <DetailField label="Observaciones" value={selected.observaciones} symbol="≡" />}
+      </DetailSection>
+      <DetailSection title="PAGO Y SEGUIMIENTO">
+        <DetailField label="Precio" value={money(selected.precio)} symbol="$" />
+        <DetailField label="Valor declarado" value={money(selected.valorDeclarado)} symbol="$" />
+        <DetailField label="Contrareembolso" value={money(selected.contrareembolso)} symbol="$" />
+        <DetailField label="Pago en" value={selected.pagoEn} symbol="↔" />
+        <DetailField label="Abono en" value={selected.abonoEn} symbol="$" />
+        <DetailField label="Recibió" value={selected.recibioUsuario} symbol="♙" />
+        {!!selected.entregoUsuario && <DetailField label="Entregó" value={selected.entregoUsuario} symbol="♙" />}
+        <DetailField label="Fecha" value={dateText(selected)} symbol="▦" />
+      </DetailSection>
+      {!!selected.isOffline && <Text style={listStyles.offlineNotice}>Esta encomienda todavía no se sincronizó; algunas acciones estarán disponibles al recuperar la conexión.</Text>}
+    </View>
+  );
 
   return (
-    <>
-      <div className="space-y-4">
-        {encomiendas.map((encomienda) => (
-          <div
-            key={encomienda.id}
-            className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-[transform,box-shadow] duration-300 ease-in-out border border-gray-200 transform-gpu hover:-translate-y-1 will-change-[transform,box-shadow]"
-          >
-            <div 
-                className="flex flex-col sm:flex-row justify-between items-start sm:items-center cursor-pointer p-5"
-                onClick={() => setDetailModalEncomienda(encomienda)}
-            >
-              <div className="w-full sm:w-auto flex-1 mb-3 sm:mb-0">
-                <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2 flex-wrap">
-                    {encomienda.isOffline && (
-                        // FIX: Removed invalid 'title' prop from SVG. The nested <title> element correctly handles accessibility.
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-purple-600" viewBox="0 0 20 20" fill="currentColor">
-                          <title>Pendiente de Sincronización</title>
-                          <path d="M5.5 16a3.5 3.5 0 01-.369-6.98 4 4 0 117.753-1.977A4.5 4.5 0 1113.5 16h-8z" />
-                          <path d="M9 13l-2-2 1-1 1 1 3-3 1 1-4 4z" />
-                        </svg>
-                    )}
-                    <span className="font-semibold text-gray-500">N° {encomienda.numeroComprobante > 0 ? encomienda.numeroComprobante : 'Pendiente'}</span>
-                    <span className="font-normal text-gray-400 mx-2 hidden sm:inline">/</span>
-                    {encomienda.destinatario}
-                    <span className="font-normal text-gray-400 mx-2 hidden sm:inline">-</span>
-                    <span className="text-base font-medium text-gray-600 align-baseline">{encomienda.domicilio}</span>
-                </h2>
-                 <p className="text-base text-gray-700 font-semibold mt-1">{encomienda.observaciones || 'Sin observaciones'}</p>
-                <p className="text-sm text-gray-600 font-medium mt-1">
-                    {encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')}
-                </p>
-              </div>
-              <div className="flex items-center gap-4 self-start sm:self-auto">
-                 <span className={getStatusBadge(encomienda.estado)}>{encomienda.estado}</span>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-      
-      {detailModalEncomienda && (
-        <EncomiendaDetailModal 
-            encomienda={detailModalEncomienda}
-            onClose={() => setDetailModalEncomienda(null)}
-            onEdit={handleEdit}
-            onStatusChange={handleStatusChange}
-            onConfirmDelivery={handleConfirmDeliveryClick}
-            onShare={handleShareOrDownloadPdf}
-            onDelete={handleDelete}
-            isAdmin={isAdmin}
-        />
+    <View style={[listStyles.list, isPhone && listStyles.phoneList]}>
+      {!encomiendas.length && (
+        <View style={listStyles.empty}>
+          <Text style={listStyles.emptyTitle}>No hay encomiendas para mostrar</Text>
+          <Text style={styles.muted}>Probá cambiar la búsqueda o los filtros.</Text>
+        </View>
+      )}
+      {encomiendas.map(item => {
+        const badge = statusStyle(item.estado);
+        return (
+          <Pressable key={item.id} onPress={() => setSelected(item)} style={({ pressed }) => [listStyles.card, pressed && listStyles.pressed]}>
+            <View style={[listStyles.cardMain, isPhone && listStyles.phoneCardMain]}>
+              <View style={listStyles.cardCopy}>
+                <Text style={listStyles.cardHeading}>
+                  <Text style={listStyles.cardNumber}>N° {item.numeroComprobante > 0 ? item.numeroComprobante : 'Pendiente'}  /  </Text>
+                  <Text style={listStyles.cardSender}>{item.remitente || 'Sin remitente'}</Text>
+                  {!!item.remitenteDomicilio && <Text style={listStyles.cardAddress}>  -  {item.remitenteDomicilio}</Text>}
+                </Text>
+                <Text style={listStyles.cardNote} numberOfLines={2}>{item.observaciones || 'Sin observaciones'}</Text>
+                <Text style={listStyles.cardDate}>{dateText(item)}</Text>
+              </View>
+              <View style={[listStyles.statusBadge, isPhone && listStyles.phoneStatusBadge, { backgroundColor: badge.backgroundColor }]}>
+                <Text style={{ color: badge.color, fontSize: 14, fontWeight: '600' }}>{item.estado}</Text>
+              </View>
+            </View>
+            {!!item.isOffline && <Text style={listStyles.offlineNotice}>Pendiente de sincronización</Text>}
+          </Pressable>
+        );
+      })}
+
+      {desktopDetail ? (
+        <Modal visible={!!selected} transparent animationType="none" onRequestClose={() => setSelected(null)}>
+          <Pressable style={detailStyles.desktopOverlay} onPress={() => setSelected(null)}>
+            <Pressable style={detailStyles.desktopDialog} onPress={event => event.stopPropagation()}>
+              <View style={detailStyles.desktopHeader}>
+                <Text style={detailStyles.desktopTitle}>Encomienda #{selected?.numeroComprobante || 'Pendiente'}</Text>
+                <Pressable onPress={() => setSelected(null)} accessibilityRole="button" accessibilityLabel="Cerrar detalle" style={detailStyles.desktopClose}>
+                  <Text style={detailStyles.desktopCloseText}>Cerrar</Text>
+                </Pressable>
+              </View>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={detailStyles.desktopBody}>
+                {detailContent}
+              </ScrollView>
+              {detailFooter && <View style={detailStyles.desktopFooter}>{detailFooter}</View>}
+            </Pressable>
+          </Pressable>
+        </Modal>
+      ) : (
+        <AppModal visible={!!selected} onClose={() => setSelected(null)} title={`Encomienda #${selected?.numeroComprobante || 'Pendiente'}`} footer={detailFooter}>
+          {detailContent}
+        </AppModal>
       )}
 
-      <Modal isOpen={isPagoDestinoModalOpen} onClose={() => setIsPagoDestinoModalOpen(false)} title="Confirmar Pago en Destino">
-        <div className="p-4 space-y-4">
-            <p className="text-gray-700">Por favor, seleccione el método con el que se abonó la encomienda.</p>
-            <select
-                value={abonoDestino}
-                onChange={(e) => setAbonoDestino(e.target.value as AbonoEn)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-            >
-                {Object.values(AbonoEn).map(abono => <option key={abono} value={abono}>{abono}</option>)}
-            </select>
-             <div className="flex justify-end gap-4 pt-4">
-                <button type="button" onClick={() => setIsPagoDestinoModalOpen(false)} className="bg-gray-200 text-gray-800 font-bold py-2 px-5 rounded-lg hover:bg-gray-300">Cancelar</button>
-                <button type="button" onClick={handleConfirmPagoDestino} className="bg-primary-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-primary-600">Confirmar y Firmar</button>
-            </div>
-        </div>
-      </Modal>
-
-      <Modal 
-        isOpen={isFirmaModalOpen} 
-        onClose={() => setIsFirmaModalOpen(false)} 
-        title="Firma de Recibo"
-        footer={
-            <div className="flex justify-end gap-4">
-                <button type="button" onClick={() => setIsFirmaModalOpen(false)} className="bg-gray-200 text-gray-800 font-bold py-2 px-5 rounded-lg hover:bg-gray-300">Cancelar</button>
-                <button type="button" onClick={handleConfirmDeliveryWithSignature} className="bg-primary-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-primary-600">Confirmar Entrega</button>
-            </div>
-        }
-      >
-          <div className="p-4 space-y-4">
-              <SignaturePad ref={deliverySignaturePadRef} />
-              <input 
-                type="text"
-                placeholder="Aclaración de quien recibe"
-                value={aclaracion}
-                onChange={(e) => setAclaracion(e.target.value)}
-                className="w-full p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors"
-              />
-          </div>
-      </Modal>
-    </>
+      <AppModal visible={!!delivery} onClose={() => setDelivery(null)} title="Firma de recibo" footer={
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title="Cancelar" variant="secondary" onPress={() => setDelivery(null)} style={{ flex: 1 }} />
+          <Button title="Confirmar entrega" loading={saving} onPress={() => void confirmDelivery()} style={{ flex: 1 }} />
+        </View>
+      }>
+        {delivery && (
+          <View style={{ gap: 14 }}>
+            {delivery.pagoEn === PagoEn.Destino && (
+              <SelectField label="Método de pago recibido" value={paymentAtDestination} options={Object.values(AbonoEn).map(value => ({ label: value, value }))} onChange={value => setPaymentAtDestination(value as AbonoEn)} />
+            )}
+            <SignaturePad ref={signatureRef} />
+            <Field label="Aclaración de quien recibe" value={signatureName} onChangeText={setSignatureName} />
+          </View>
+        )}
+      </AppModal>
+    </View>
   );
 };
+
+const listStyles = StyleSheet.create({
+  list: { gap: 10 },
+  phoneList: { gap: 16 },
+  card: { padding: 20, minHeight: 130, justifyContent: 'center', borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: '#dbe1e8', shadowColor: '#0f172a', shadowOpacity: 0.035, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+  pressed: { backgroundColor: '#f8fafc' },
+  cardMain: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 18 },
+  phoneCardMain: { flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start', gap: 12 },
+  cardCopy: { flex: 1, gap: 6 },
+  cardHeading: { color: colors.text, fontSize: 17, lineHeight: 25, flexWrap: 'wrap' },
+  cardNumber: { color: '#64748b', fontWeight: '500' },
+  cardSender: { color: '#172033', fontWeight: '800' },
+  cardAddress: { color: '#475569', fontSize: 15, fontWeight: '400' },
+  cardNote: { color: '#1f2937', fontSize: 15, fontWeight: '600' },
+  cardDate: { color: colors.muted, fontSize: 14 },
+  statusBadge: { minHeight: 40, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22 },
+  phoneStatusBadge: { minHeight: 40 },
+  offlineNotice: { marginTop: 10, color: '#6b21a8', fontSize: 12, fontWeight: '700' },
+  empty: { alignItems: 'center', gap: 6, paddingVertical: 42 },
+  emptyTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
+});
+
+const detailStyles = StyleSheet.create({
+  body: { gap: 16 },
+  partyStack: { gap: 16 },
+  partiesGrid: { flexDirection: 'row', alignItems: 'stretch', gap: 16 },
+  partyColumn: { flex: 1, minWidth: 0 },
+  detailHeading: { minHeight: 46, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 2 },
+  price: { color: colors.green, fontSize: 21, fontWeight: '800' },
+  section: { gap: 8 },
+  sectionTitle: { color: '#667085', fontSize: 12, fontWeight: '700', letterSpacing: 0.4 },
+  sectionCard: { gap: 14, padding: 16, borderWidth: 1, borderColor: '#dbe1e8', borderRadius: 12, backgroundColor: colors.surface },
+  field: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  symbol: { width: 18, color: '#53637c', textAlign: 'center', fontSize: 17 },
+  fieldCopy: { flex: 1, gap: 1 },
+  label: { color: colors.muted, fontSize: 12 },
+  value: { color: '#172033', fontSize: 14, fontWeight: '600' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
+  actionButton: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8 },
+  desktopOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32, backgroundColor: 'rgba(15, 23, 42, 0.48)' },
+  desktopDialog: { width: '100%', maxWidth: 960, maxHeight: '88%', overflow: 'hidden', borderRadius: 16, backgroundColor: colors.background, boxShadow: '0px 16px 48px rgba(15, 23, 42, 0.22)' },
+  desktopHeader: { minHeight: 68, paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: '#e2e8f0' },
+  desktopTitle: { flex: 1, color: colors.text, fontSize: 20, fontWeight: '800' },
+  desktopClose: { minWidth: 56, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  desktopCloseText: { color: colors.primaryDark, fontSize: 15, fontWeight: '700' },
+  desktopBody: { padding: 24, gap: 16 },
+  desktopFooter: { padding: 18, borderTopWidth: 1, borderTopColor: '#e2e8f0', backgroundColor: colors.surface },
+});
 
 export default EncomiendaList;

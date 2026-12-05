@@ -1,4 +1,6 @@
 
+import type { Timestamp } from 'firebase/firestore';
+
 export enum EstadoEnvio {
   EnCamino = 'En Camino',
   EnEntrega = 'En Entrega',
@@ -26,7 +28,7 @@ export interface Firma {
 
 export interface Encomienda {
   id?: string;
-  fechaCreacion: any; // Firestore Timestamp
+  fechaCreacion: Timestamp;
   numeroComprobante: number;
 
   // Destinatario

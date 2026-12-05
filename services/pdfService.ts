@@ -1,97 +1,100 @@
+import { Asset } from 'expo-asset';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import { PDFDocument, rgb } from 'pdf-lib';
+import { Platform } from 'react-native';
 import { Encomienda } from '../types';
 
-// pdf-lib is loaded from a CDN script in index.html. The global variable is PDFLib.
-declare const PDFLib: any;
+const formatCurrency = (amount: number | undefined | null) =>
+  (typeof amount === 'number' ? amount : 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const formatCurrency = (amount: number | undefined | null) => {
-    if (typeof amount !== 'number') {
-        return '0,00';
-    }
-    return amount.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+const decodeBase64 = (value: string) => Uint8Array.from(atob(value), char => char.charCodeAt(0));
 
-export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<File | null> => {
-    try {
-        const { PDFDocument, rgb } = PDFLib;
+const loadTemplate = async (): Promise<Uint8Array> => {
+  const template = Asset.fromModule(require('../public/Comprobante.pdf'));
+  await template.downloadAsync();
 
-        const templateUrl = '/Comprobante.pdf';
-        const response = await fetch(templateUrl);
-        if (!response.ok) {
-            throw new Error(`Error al cargar la plantilla PDF: ${response.status} ${response.statusText}. Verifique que el archivo exista en la ruta correcta: ${templateUrl}`);
-        }
-        const existingPdfBytes = await response.arrayBuffer();
+  if (Platform.OS === 'web') {
+    const response = await fetch(template.uri);
+    if (!response.ok) throw new Error(`No se pudo cargar la plantilla PDF (${response.status}).`);
+    return new Uint8Array(await response.arrayBuffer());
+  }
 
+  if (!template.localUri) throw new Error('No se pudo cargar la plantilla PDF del comprobante.');
+  const base64 = await FileSystem.readAsStringAsync(template.localUri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  return decodeBase64(base64);
+};
 
-        const pdfDoc = await PDFDocument.load(existingPdfBytes);
-        const page = pdfDoc.getPages()[0];
-        
-        const posData = {
-          // Final adjustments
-          numeroComprobante: { x: 222, y: 660 }, 
-          fechaCreacion: { x: 383, y: 658.5 },
-          
-          pagoEn: { x: 123, y: 361 },
-          abonoEn: { x: 312, y: 361 },
-          precio: { x: 481, y: 361 },
+export const generatePdfFromTemplate = async (encomienda: Encomienda): Promise<void> => {
+  const pdfDoc = await PDFDocument.load(await loadTemplate());
+  const page = pdfDoc.getPages()[0];
 
-          remitente: { x: 137, y: 572 },
-          destinatario: { x: 393, y: 572 },
-          remitenteDomicilio: { x: 142, y: 531 },
-          domicilio: { x: 408, y: 531 },
-          diceContener: { x: 160, y: 490 },
-          cantidad: { x: 400, y: 490 },
-          valorDeclarado: { x: 179, y: 449 },
-          contrareembolso: { x: 459, y: 449 },
-        };
+  const coordinates: Record<string, { x: number; y: number }> = {
+    numeroComprobante: { x: 222, y: 660 },
+    fechaCreacion: { x: 383, y: 658.5 },
+    pagoEn: { x: 123, y: 361 },
+    abonoEn: { x: 312, y: 361 },
+    precio: { x: 481, y: 361 },
+    remitente: { x: 137, y: 572 },
+    destinatario: { x: 393, y: 572 },
+    remitenteDomicilio: { x: 142, y: 531 },
+    domicilio: { x: 408, y: 531 },
+    diceContener: { x: 160, y: 490 },
+    cantidad: { x: 400, y: 490 },
+    valorDeclarado: { x: 179, y: 449 },
+    contrareembolso: { x: 459, y: 449 },
+  };
 
-        for (const [key, pos] of Object.entries(posData)) {
-            const value = (encomienda as any)[key];
-            if (value !== undefined && value !== null) {
-                let text = '';
-                
-                if (key === 'fechaCreacion' && value?.toDate) {
-                    text = value.toDate().toLocaleDateString('es-AR');
-                } else if (['precio', 'valorDeclarado', 'contrareembolso'].includes(key)) {
-                    text = formatCurrency(value); // Removed '$' prefix
-                } else {
-                    text = String(value);
-                }
+  for (const [key, position] of Object.entries(coordinates)) {
+    const value = encomienda[key as keyof Encomienda];
+    if (value === undefined || value === null) continue;
+    const text = key === 'fechaCreacion'
+      ? encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR')
+      : ['precio', 'valorDeclarado', 'contrareembolso'].includes(key)
+        ? formatCurrency(value as number)
+        : String(value);
+    page.drawText(text, { ...position, size: 11, color: rgb(0, 0, 0) });
+  }
 
-                page.drawText(text, {
-                  x: pos.x,
-                  y: pos.y,
-                  size: 11,
-                  color: rgb(0, 0, 0),
-                });
-            }
-        }
-        
-        // Handle signatures
-        const ySignatureOffset = -21;
-        if (encomienda.firmaEntrega) {
-            const { dataUrl, aclaracion } = encomienda.firmaEntrega;
-            const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));
-            const pngImage = await pdfDoc.embedPng(pngImageBytes);
-            page.drawImage(pngImage, { x: 40, y: 138 + ySignatureOffset, width: 170, height: 85 });
-            page.drawText(aclaracion, { x: 195, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
-        }
+  const drawSignature = async (signature: Encomienda['firmaEntrega'], x: number) => {
+    if (!signature) return;
+    const image = await pdfDoc.embedPng(decodeBase64(signature.dataUrl.split(',')[1]));
+    page.drawImage(image, { x, y: 117, width: 170, height: 85 });
+    page.drawText(signature.aclaracion || '', { x: x + 155, y: 117, size: 9, color: rgb(0, 0, 0) });
+  };
 
-        if (encomienda.firmaRecibo) {
-            const { dataUrl, aclaracion } = encomienda.firmaRecibo;
-            const pngImageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), c => c.charCodeAt(0));
-            const pngImage = await pdfDoc.embedPng(pngImageBytes);
-            page.drawImage(pngImage, { x: 315, y: 138 + ySignatureOffset, width: 170, height: 85 });
-            page.drawText(aclaracion, { x: 470, y: 138 + ySignatureOffset, size: 11, color: rgb(0, 0, 0) });
-        }
+  await drawSignature(encomienda.firmaEntrega, 40);
+  await drawSignature(encomienda.firmaRecibo, 315);
 
-        const pdfBytes = await pdfDoc.save();
-        const blob = new Blob([pdfBytes], { type: "application/pdf" });
-        const fileName = `ID#${encomienda.numeroComprobante}-${encomienda.destinatario} - CatrielExpress.pdf`;
-        return new File([blob], fileName, { type: "application/pdf" });
+  const base64 = await pdfDoc.saveAsBase64();
+  const safeName = (encomienda.destinatario || 'Destinatario').replace(/[^A-Za-z0-9-]+/g, '_').slice(0, 60);
+  const fileName = `ID_${encomienda.numeroComprobante}_${safeName}_CatrielExpress.pdf`;
 
-    } catch (error) {
-        console.error("Error al generar el PDF desde la plantilla:", error);
-        alert("No se pudo generar el comprobante. Revise la consola del navegador (F12) para más detalles sobre el error.");
-        return null;
-    }
+  if (Platform.OS === 'web') {
+    const blob = new Blob([decodeBase64(base64)], { type: 'application/pdf' });
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = fileName;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    return;
+  }
+
+  const uri = `${FileSystem.cacheDirectory}${fileName}`;
+  await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
+
+  if (!await Sharing.isAvailableAsync()) {
+    throw new Error('La opción para compartir archivos no está disponible en este dispositivo.');
+  }
+  await Sharing.shareAsync(uri, {
+    mimeType: 'application/pdf',
+    dialogTitle: 'Compartir comprobante',
+    UTI: 'com.adobe.pdf',
+  });
 };

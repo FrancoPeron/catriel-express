@@ -1,112 +1,68 @@
-import React, { useRef, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
-
-declare global {
-  interface Window {
-    SignaturePad: any;
-  }
-}
+import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import ViewShot, { ViewShotRef } from 'react-native-view-shot';
+import * as FileSystem from 'expo-file-system/legacy';
+import { colors } from './native';
 
 export interface SignaturePadRef {
-    isEmpty: () => boolean;
-    toDataURL: () => string | null;
-    clear: () => void;
+  isEmpty: () => boolean;
+  toDataURL: () => Promise<string | null>;
+  clear: () => void;
 }
 
-const SignaturePadComponent = forwardRef<SignaturePadRef, {}>((props, ref) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const signaturePadRef = useRef<any>(null);
-  const signatureDataRef = useRef<string | null>(null);
+const SignaturePad = forwardRef<SignaturePadRef>((_, ref) => {
+  const [paths, setPaths] = useState<string[]>([]);
+  const viewShotRef = useRef<ViewShotRef>(null);
 
-  const resizeCanvas = useCallback(() => {
-    if (canvasRef.current && signaturePadRef.current) {
-        const canvas = canvasRef.current;
-        const signaturePad = signaturePadRef.current;
-        
-        // Store signature data if it exists before resizing
-        if (!signaturePad.isEmpty()) {
-          signatureDataRef.current = signaturePad.toDataURL();
-        }
-
-        const ratio = Math.max(window.devicePixelRatio || 1, 1);
-        const { offsetWidth, offsetHeight } = canvas;
-
-        if (offsetWidth > 0 && offsetHeight > 0) {
-            canvas.width = offsetWidth * ratio;
-            canvas.height = offsetHeight * ratio;
-            const ctx = canvas.getContext("2d");
-            if (ctx) {
-                ctx.scale(ratio, ratio);
-            }
-            
-            // Clear and redraw from saved data
-            signaturePad.clear();
-            if (signatureDataRef.current) {
-                signaturePad.fromDataURL(signatureDataRef.current);
-            }
-        }
-    }
-  }, []);
-
-  useEffect(() => {
-    if (canvasRef.current) {
-      signaturePadRef.current = new window.SignaturePad(canvasRef.current, {
-        backgroundColor: 'rgb(255, 255, 255)'
-      });
-
-      const timer = setTimeout(resizeCanvas, 150);
-      window.addEventListener('resize', resizeCanvas);
-      
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener('resize', resizeCanvas);
-        if (signaturePadRef.current) {
-          signaturePadRef.current.off();
-        }
-      };
-    }
-  }, [resizeCanvas]);
-  
   useImperativeHandle(ref, () => ({
-    isEmpty: () => signaturePadRef.current?.isEmpty() ?? true,
-    toDataURL: () => {
-        if (signaturePadRef.current && !signaturePadRef.current.isEmpty()) {
-            return signaturePadRef.current.toDataURL('image/png');
-        }
-        return null;
+    isEmpty: () => paths.length === 0,
+    toDataURL: async () => {
+      const uri = await viewShotRef.current?.capture?.();
+      if (!uri) return null;
+      const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+      return `data:image/png;base64,${base64}`;
     },
-    clear: () => {
-        if (signaturePadRef.current) {
-            signaturePadRef.current.clear();
-            signatureDataRef.current = null;
-        }
-    },
-  }));
+    clear: () => setPaths([]),
+  }), [paths]);
 
-  const handleClear = useCallback(() => {
-    if (signaturePadRef.current) {
-      signaturePadRef.current.clear();
-      signatureDataRef.current = null; // Also clear the saved data
-    }
-  }, []);
+  const appendPoint = (x: number, y: number, start = false) => {
+    setPaths(current => {
+      if (start) return [...current, `M ${x} ${y}`];
+      if (!current.length) return [`M ${x} ${y}`];
+      const next = [...current];
+      next[next.length - 1] += ` L ${x} ${y}`;
+      return next;
+    });
+  };
 
   return (
-    <div className="relative">
-      <div className="border border-gray-300 rounded-md w-full h-80 bg-white">
-        <canvas ref={canvasRef} className="w-full h-full"></canvas>
-      </div>
-       <button
-            type="button"
-            onClick={handleClear}
-            className="absolute top-2 right-2 bg-gray-600 bg-opacity-50 text-white rounded-full w-9 h-9 flex items-center justify-center hover:bg-opacity-75 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-gray-400 transition-all duration-300"
-            title="Limpiar firma"
-            aria-label="Limpiar firma"
+    <View style={signatureStyles.container}>
+      <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 1, result: 'tmpfile' }}>
+        <View
+          style={signatureStyles.canvas}
+          onTouchStart={event => appendPoint(event.nativeEvent.locationX, event.nativeEvent.locationY, true)}
+          onTouchMove={event => appendPoint(event.nativeEvent.locationX, event.nativeEvent.locationY)}
         >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-        </button>
-    </div>
+          <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
+            {paths.map((path, index) => <Path key={index} d={path} stroke="#111827" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
+          </Svg>
+          {!paths.length && <Text pointerEvents="none" style={signatureStyles.hint}>Firmá dentro del recuadro</Text>}
+        </View>
+      </ViewShot>
+      <Pressable onPress={() => setPaths([])} style={signatureStyles.clear}>
+        <Text style={signatureStyles.clearText}>Limpiar firma</Text>
+      </Pressable>
+    </View>
   );
 });
 
-export default React.memo(SignaturePadComponent);
+const signatureStyles = StyleSheet.create({
+  container: { width: '100%', gap: 8 },
+  canvas: { height: 230, backgroundColor: '#ffffff', borderColor: colors.border, borderWidth: 1, borderRadius: 10, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+  hint: { color: colors.placeholder, fontSize: 15 },
+  clear: { alignSelf: 'flex-end', paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#e5e7eb', borderRadius: 8 },
+  clearText: { color: colors.text, fontWeight: '600' },
+});
+
+export default SignaturePad;

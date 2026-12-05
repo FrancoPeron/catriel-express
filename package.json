@@ -1,22 +1,48 @@
 {
-  "name": "gestion-de-encomiendas",
+  "name": "catriel-express",
+  "version": "1.0.0",
   "private": true,
-  "version": "0.0.0",
-  "type": "module",
+  "engines": {
+    "node": ">=20.19.4"
+  },
+  "main": "index.ts",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build && node scripts/postbuild-copy-sw.cjs && node scripts/update-sw-assets.cjs",
-    "preview": "vite preview"
+    "start": "expo start",
+    "start:dev-client": "expo start --dev-client",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "build": "expo export --platform web",
+    "typecheck": "tsc --noEmit",
+    "build:android:preview": "npx eas-cli build --platform android --profile preview"
   },
   "dependencies": {
-    "react-dom": "^19.2.0",
-    "react": "^19.2.0",
-    "firebase": "^12.3.0"
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/datetimepicker": "9.1.0",
+    "@react-native-community/netinfo": "12.0.1",
+    "@react-native-google-signin/google-signin": "^16.1.5",
+    "@react-native-picker/picker": "2.11.4",
+    "expo": "57.0.28",
+    "expo-asset": "57.0.19",
+    "expo-auth-session": "57.0.15",
+    "expo-dev-client": "~57.0.20",
+    "expo-file-system": "57.0.7",
+    "expo-sharing": "57.0.23",
+    "expo-web-browser": "57.0.3",
+    "firebase": "12.19.0",
+    "pdf-lib": "1.17.1",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "5.7.0",
+    "react-native-svg": "15.15.4",
+    "react-native-view-shot": "5.1.0",
+    "react-native-web": "0.21.4",
+    "xlsx": "0.18.5"
   },
   "devDependencies": {
-    "@types/node": "^22.14.0",
-    "@vitejs/plugin-react": "^5.0.0",
-    "typescript": "~5.8.2",
-    "vite": "^6.2.0"
+    "@types/react": "19.2.18",
+    "react-native-svg-transformer": "1.5.3",
+    "typescript": "6.0.3"
   }
 }

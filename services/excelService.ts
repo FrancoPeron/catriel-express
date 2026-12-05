@@ -1,72 +1,39 @@
-// xlsx and file-saver are loaded from CDN, so we access them via the global window object.
-declare const XLSX: any;
-declare const saveAs: any;
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import * as XLSX from 'xlsx';
 
-export const exportToExcel = (data: any[], fileName: string): void => {
-  try {
-    if (!data || data.length === 0) {
-        alert("No hay datos para exportar.");
-        return;
+export const exportToExcel = async (data: Record<string, string | number>[], fileName: string): Promise<void> => {
+  if (!data.length) throw new Error('No hay datos para exportar.');
+
+  const worksheet = XLSX.utils.json_to_sheet(data, { cellDates: true });
+  const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1:A1');
+  const headers = Object.keys(data[0]);
+  const currencyColumns = new Set(['Precio', 'Contrareembolso', 'Valor Declarado']);
+
+  headers.forEach((header, column) => {
+    if (!currencyColumns.has(header)) return;
+    for (let row = range.s.r + 1; row <= range.e.r; row += 1) {
+      const cell = worksheet[XLSX.utils.encode_cell({ r: row, c: column })];
+      if (cell?.t === 'n') cell.z = '$#,##0.00';
     }
-    
-    const worksheet = XLSX.utils.json_to_sheet(data, { cellDates: true });
+  });
+  worksheet['!cols'] = headers.map(header => ({
+    wch: Math.max(header.length, ...data.map(row => String(row[header] ?? '').length)) + 2,
+  }));
+  if (worksheet['!ref']) worksheet['!autofilter'] = { ref: worksheet['!ref'] };
 
-    // --- Styling ---
-
-    const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1:A1');
-    const headers = Object.keys(data[0]);
-
-    // 1. Style Headers
-    for (let C = range.s.c; C <= range.e.c; ++C) {
-        const address = XLSX.utils.encode_cell({ r: 0, c: C });
-        if (!worksheet[address]) continue;
-        worksheet[address].s = {
-            font: {
-                bold: true,
-                sz: 14,
-                color: { rgb: "FFFFFFFF" }
-            },
-            fill: {
-                fgColor: { rgb: "FF78350F" } // primary-900 from palette
-            },
-            alignment: {
-                vertical: "center",
-                horizontal: "center"
-            }
-        };
-    }
-
-    // 2. Format Price and Date Columns
-    const priceColumns = ['Precio', 'Contrareembolso', 'Valor Declarado'];
-    const priceColumnIndices = headers.map((h, i) => priceColumns.includes(h) ? i : -1).filter(i => i !== -1);
-
-    for (let R = range.s.r + 1; R <= range.e.r; ++R) {
-        for (const C of priceColumnIndices) {
-            const address = XLSX.utils.encode_cell({ r: R, c: C });
-            if (!worksheet[address] || worksheet[address].t !== 'n') continue;
-            worksheet[address].z = '$#,##0.00'; // Currency format
-        }
-    }
-    
-    // 3. Auto-fit column widths
-    const colWidths = headers.map((header, i) => ({
-        wch: data.reduce((w, r) => Math.max(w, (r[header]?.toString() || "").length), header.length) + 2
-    }));
-    worksheet['!cols'] = colWidths;
-    
-    // 4. Add autofilter for dynamic table functionality
-    if (worksheet['!ref']) {
-        worksheet['!autofilter'] = { ref: worksheet['!ref'] };
-    }
-
-    // --- End Styling ---
-
-    const workbook = { Sheets: { 'Resumen': worksheet }, SheetNames: ['Resumen'] };
-    const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
-    const blob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8' });
-    saveAs(blob, fileName);
-  } catch (error) {
-    console.error("Error exporting to Excel:", error);
-    alert('Hubo un error al generar el archivo Excel.');
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Resumen');
+  const base64 = XLSX.write(workbook, { bookType: 'xlsx', type: 'base64', cellDates: true });
+  const sanitizedFileName = fileName.replace(/[^A-Za-z0-9_.-]+/g, '_');
+  const uri = `${FileSystem.cacheDirectory}${sanitizedFileName}`;
+  await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
+  if (!await Sharing.isAvailableAsync()) {
+    throw new Error('La opción para compartir archivos no está disponible en este dispositivo.');
   }
+  await Sharing.shareAsync(uri, {
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    dialogTitle: 'Compartir resumen',
+    UTI: 'org.openxmlformats.spreadsheetml.sheet',
+  });
 };
