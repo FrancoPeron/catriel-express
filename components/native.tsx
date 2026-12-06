@@ -2,23 +2,27 @@ import React, { ReactNode, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   TextInputProps,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { Text, TextInput, fonts } from './Typography';
 import { Picker } from '@react-native-picker/picker';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 export const colors = {
-  primary: '#f59e0b',
-  primaryDark: '#b45309',
-  onPrimary: '#422006',
-  primaryLight: '#fef3c7',
+  // Amarillo de la X del logo (#FFD600) y sus variantes: oscuro para texto e íconos, claro para fondos.
+  primary: '#ffd600',
+  primaryDark: '#a16207',
+  onPrimary: '#3b2f00',
+  primaryLight: '#fff7cc',
   background: '#f1f5f9',
   surface: '#ffffff',
   text: '#1f2937',
@@ -42,10 +46,34 @@ export const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 14 },
 });
 
+export type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+export const Icon = ({ name, size = 20, color = colors.text }: { name: IconName; size?: number; color?: string }) => (
+  <Ionicons name={name} size={size} color={color} accessibilityElementsHidden importantForAccessibility="no" />
+);
+
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'success' | 'info' | 'outline' | 'ghost';
+
+// Una sola paleta para todos los botones: fondo, borde, texto y fondo al pasar el mouse.
+const buttonPalette: Record<ButtonVariant, { background: string; border: string; text: string; hover: string }> = {
+  primary: { background: colors.primary, border: colors.primary, text: colors.onPrimary, hover: '#f2cb00' },
+  secondary: { background: '#eef2f6', border: '#dbe1e8', text: colors.text, hover: '#e2e8f0' },
+  danger: { background: '#fef2f2', border: '#fecaca', text: '#b91c1c', hover: '#fee2e2' },
+  success: { background: '#22a55a', border: '#22a55a', text: '#ffffff', hover: '#1b8f4c' },
+  info: { background: '#2563eb', border: '#2563eb', text: '#ffffff', hover: '#1d4ed8' },
+  outline: { background: colors.surface, border: '#cbd5e1', text: colors.primaryDark, hover: '#fffbe6' },
+  ghost: { background: 'transparent', border: 'transparent', text: colors.primaryDark, hover: colors.primaryLight },
+};
+
 export const Button = ({
   title,
   onPress,
   variant = 'primary',
+  icon,
+  iconOnly = false,
+  iconRight = false,
+  iconColor,
+  textColor,
   disabled = false,
   loading = false,
   compact = false,
@@ -53,49 +81,64 @@ export const Button = ({
 }: {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'danger' | 'success' | 'outline';
+  variant?: ButtonVariant;
+  icon?: IconName;
+  /** Muestra solo el ícono; el título queda como etiqueta accesible. */
+  iconOnly?: boolean;
+  /** Muestra el ícono después del texto (por ejemplo, "Siguiente →"). */
+  iconRight?: boolean;
+  /** Color propio del ícono; si no se indica, usa el del texto del botón. */
+  iconColor?: string;
+  /** Color propio del texto (y del ícono, si no tiene uno propio); si no se indica, usa el de la variante. */
+  textColor?: string;
   disabled?: boolean;
   loading?: boolean;
   compact?: boolean;
   style?: object;
 }) => {
-  const backgroundColor = {
-    primary: colors.primary,
-    secondary: '#e5e7eb',
-    danger: '#fee2e2',
-    success: '#dcfce7',
-    outline: colors.surface,
-  }[variant];
-  const textColor = {
-    primary: colors.onPrimary,
-    secondary: colors.text,
-    danger: '#991b1b',
-    success: '#166534',
-    outline: colors.primaryDark,
-  }[variant];
+  const palette = buttonPalette[variant];
+  const labelColor = textColor ?? palette.text;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       onPress={onPress}
       disabled={disabled || loading}
-      style={({ pressed }) => [
-        buttonStyles.button,
-        { backgroundColor, borderColor: variant === 'outline' ? colors.border : backgroundColor },
-        compact && buttonStyles.compact,
-        (pressed || disabled) && buttonStyles.dimmed,
-        style,
-      ]}
+      style={state => {
+        const hovered = (state as { hovered?: boolean }).hovered;
+        return [
+          buttonStyles.button,
+          { backgroundColor: hovered && !disabled ? palette.hover : palette.background, borderColor: palette.border },
+          compact && buttonStyles.compact,
+          iconOnly && buttonStyles.iconOnly,
+          state.pressed && buttonStyles.pressed,
+          disabled && buttonStyles.disabled,
+          style,
+        ];
+      }}
     >
-      {loading ? <ActivityIndicator color={textColor} /> : <Text style={[buttonStyles.text, { color: textColor }]}>{title}</Text>}
+      {loading
+        ? <ActivityIndicator color={palette.text} />
+        : (
+          <View style={buttonStyles.content}>
+            {icon && !iconRight && <Icon name={icon} size={iconOnly ? 22 : 18} color={iconColor ?? labelColor} />}
+            {!iconOnly && <Text style={[buttonStyles.text, { color: labelColor }]} numberOfLines={1}>{title}</Text>}
+            {icon && iconRight && !iconOnly && <Icon name={icon} size={18} color={iconColor ?? labelColor} />}
+          </View>
+        )}
     </Pressable>
   );
 };
 
 const buttonStyles = StyleSheet.create({
-  button: { minHeight: 48, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
-  compact: { minHeight: 48, paddingVertical: 8, paddingHorizontal: 12 },
+  button: { minHeight: 48, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
+  compact: { paddingVertical: 8, paddingHorizontal: 14 },
+  iconOnly: { width: 48, paddingHorizontal: 0 },
+  content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   text: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  dimmed: { opacity: 0.65 },
+  pressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
+  disabled: { opacity: 0.45 },
 });
 
 export const Field = ({
@@ -138,6 +181,65 @@ const FieldControl = ({
   );
 };
 
+export type ChipOption = { label: string; value: string; icon?: IconName };
+
+/** Grupo de chips de selección única. Con `scroll` las opciones se deslizan de costado (útil para listas largas). */
+export const ChipGroup = ({
+  label,
+  value,
+  options,
+  onChange,
+  scroll = false,
+}: {
+  label: string;
+  value: string;
+  options: ChipOption[];
+  onChange: (value: string) => void;
+  scroll?: boolean;
+}) => {
+  const chips = options.map(option => {
+    const selected = option.value === value;
+    return (
+      <Pressable
+        key={option.value || 'all'}
+        onPress={() => onChange(option.value)}
+        accessibilityRole="radio"
+        accessibilityState={{ selected }}
+        accessibilityLabel={`${label}: ${option.label}`}
+        style={state => [
+          chipStyles.chip,
+          selected && chipStyles.selected,
+          !selected && (state as { hovered?: boolean }).hovered && chipStyles.hovered,
+          state.pressed && chipStyles.pressed,
+        ]}
+      >
+        {selected
+          ? <Icon name="checkmark" size={15} color={colors.onPrimary} />
+          : option.icon && <Icon name={option.icon} size={15} color={colors.muted} />}
+        <Text style={[chipStyles.text, selected && chipStyles.selectedText]} numberOfLines={1}>{option.label}</Text>
+      </Pressable>
+    );
+  });
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ gap: 8 }}>
+      <Text style={[styles.label, { marginBottom: 0 }]}>{label}</Text>
+      {scroll
+        ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={chipStyles.row}>{chips}</ScrollView>
+        : <View style={[chipStyles.row, { flexWrap: 'wrap' }]}>{chips}</View>}
+    </View>
+  );
+};
+
+const chipStyles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 8 },
+  chip: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: '#dbe1e8', backgroundColor: colors.surface },
+  hovered: { backgroundColor: '#f8fafc', borderColor: '#cbd5e1' },
+  pressed: { transform: [{ scale: 0.97 }] },
+  selected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  text: { color: colors.text, fontSize: 14, fontWeight: '500' },
+  selectedText: { color: colors.onPrimary, fontWeight: '600' },
+});
+
 export const SelectField = ({
   label,
   value,
@@ -150,21 +252,115 @@ export const SelectField = ({
   options: { label: string; value: string }[];
   onChange: (value: string) => void;
   enabled?: boolean;
-}) => (
-  <View>
-    <Text style={styles.label}>{label}</Text>
-    <View style={[selectStyles.container, !enabled && { opacity: 0.6 }]}>
-      <Picker selectedValue={value} onValueChange={onChange} enabled={enabled} style={selectStyles.picker}>
-        {options.map(option => <Picker.Item key={option.value} label={option.label} value={option.value} />)}
-      </Picker>
+}) => {
+  const [open, setOpen] = useState(false);
+  // En la web se usa el <select> del navegador. En el teléfono el Picker nativo cortaba el texto
+  // (en iOS es una rueda alta y en Android depende del tema), así que se muestra un campo propio con una lista.
+  if (Platform.OS === 'web') {
+    return (
+      <View>
+        <Text style={styles.label}>{label}</Text>
+        <View style={[selectStyles.container, !enabled && { opacity: 0.6 }]}>
+          <Picker selectedValue={value} onValueChange={onChange} enabled={enabled} style={selectStyles.picker}>
+            {options.map(option => <Picker.Item key={option.value} label={option.label} value={option.value} />)}
+          </Picker>
+        </View>
+      </View>
+    );
+  }
+  const selected = options.find(option => option.value === value);
+  return (
+    <View>
+      <Text style={styles.label}>{label}</Text>
+      <Pressable
+        onPress={() => setOpen(true)}
+        disabled={!enabled}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${selected?.label ?? 'sin elegir'}`}
+        style={[selectStyles.container, selectStyles.field, !enabled && { opacity: 0.6 }]}
+      >
+        <Text style={[selectStyles.value, !selected && { color: colors.muted }]} numberOfLines={1}>{selected?.label ?? 'Elegir...'}</Text>
+        <Icon name="chevron-down" size={18} color={colors.muted} />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={selectStyles.overlay} onPress={() => setOpen(false)}>
+          <Pressable style={selectStyles.sheet} onPress={event => event.stopPropagation()}>
+            <Text style={selectStyles.sheetTitle}>{label}</Text>
+            {options.map(option => {
+              const active = option.value === value;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => { onChange(option.value); setOpen(false); }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
+                  style={state => [selectStyles.option, active && selectStyles.optionActive, state.pressed && { backgroundColor: '#f1f5f9' }]}
+                >
+                  <Text style={[selectStyles.optionText, active && { fontWeight: '700' }]}>{option.label}</Text>
+                  {active && <Icon name="checkmark" size={20} color={colors.primaryDark} />}
+                </Pressable>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
-  </View>
-);
+  );
+};
 
 const selectStyles = StyleSheet.create({
-  container: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.surface },
-  picker: { height: 48 },
+  container: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.surface, justifyContent: 'center' },
+  picker: Platform.select({
+    // En la web el Picker es un <select>: se le quita el borde propio para que se vea igual que los campos de texto.
+    web: { height: 46, paddingHorizontal: 14, fontSize: 16, fontFamily: fonts.regular, color: colors.text, borderWidth: 0, backgroundColor: 'transparent', outlineStyle: 'none' } as object,
+    default: { height: 48 },
+  }),
+  field: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 14 },
+  value: { flex: 1, color: colors.text, fontSize: 16 },
+  overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(15, 23, 42, 0.48)' },
+  sheet: { width: '100%', maxWidth: 420, alignSelf: 'center', padding: 8, borderRadius: 16, backgroundColor: colors.surface },
+  sheetTitle: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8, color: colors.muted, fontSize: 13, fontWeight: '700', textTransform: 'uppercase' },
+  option: { minHeight: 50, paddingHorizontal: 12, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  optionActive: { backgroundColor: colors.primaryLight },
+  optionText: { color: colors.text, fontSize: 16 },
 });
+
+export const CloseButton = ({ onPress, label = 'Cerrar' }: { onPress: () => void; label?: string }) => (
+  <Pressable
+    onPress={onPress}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    hitSlop={4}
+    style={state => [
+      closeStyles.button,
+      (state as { hovered?: boolean }).hovered && closeStyles.hovered,
+      state.pressed && closeStyles.pressed,
+    ]}
+  >
+    <Icon name="close" size={24} color={colors.muted} />
+  </Pressable>
+);
+
+const closeStyles = StyleSheet.create({
+  button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  hovered: { backgroundColor: '#f1f5f9' },
+  pressed: { backgroundColor: '#e2e8f0' },
+});
+
+export const Avatar = ({ name, photoURL, size = 36 }: { name: string; photoURL?: string; size?: number }) => {
+  const [failed, setFailed] = useState(false);
+  const shape = { width: size, height: size, borderRadius: size / 2 };
+  if (photoURL && !failed) {
+    return <Image source={{ uri: photoURL }} onError={() => setFailed(true)} style={[shape, { backgroundColor: colors.primaryLight }]} />;
+  }
+  return (
+    <View style={[shape, { backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' }]}>
+      <Text style={{ color: colors.primaryDark, fontWeight: '800', fontSize: Math.round(size * 0.42) }}>
+        {(name || '?').trim().slice(0, 1).toUpperCase()}
+      </Text>
+    </View>
+  );
+};
 
 export const AppModal = ({
   visible,
@@ -178,29 +374,56 @@ export const AppModal = ({
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-}) => (
-  <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-    <View style={modalStyles.container}>
-      <View style={modalStyles.header}>
+}) => {
+  const { width } = useWindowDimensions();
+  const dialog = Platform.OS === 'web' && width >= 720;
+  const content = (
+    <>
+      <View style={[modalStyles.header, dialog && modalStyles.dialogHeader]}>
         <Text style={modalStyles.title}>{title}</Text>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Cerrar" style={modalStyles.closeButton}>
-          <Text style={modalStyles.close}>Cerrar</Text>
-        </Pressable>
+        <CloseButton onPress={onClose} />
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={modalStyles.body}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[modalStyles.body, dialog && modalStyles.dialogBody]}>
         {children}
       </ScrollView>
-      {footer && <View style={modalStyles.footer}>{footer}</View>}
-    </View>
-  </Modal>
-);
+      {footer && <View style={[modalStyles.footer, dialog && modalStyles.dialogFooter]}>{footer}</View>}
+    </>
+  );
+
+  // En pantallas anchas de la web el modal se muestra como ventana centrada, igual que el detalle de encomienda.
+  if (dialog) {
+    return (
+      <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+        <Pressable style={modalStyles.overlay} onPress={onClose}>
+          <Pressable style={modalStyles.dialog} onPress={event => event.stopPropagation()}>
+            {content}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    );
+  }
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      {/* El Modal se dibuja fuera del área segura de la app: se mide de nuevo para no quedar bajo el notch ni la barra de navegación. */}
+      <SafeAreaProvider>
+        <SafeAreaView style={modalStyles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
+          <View style={modalStyles.container}>{content}</View>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </Modal>
+  );
+};
 
 const modalStyles = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32, backgroundColor: 'rgba(15, 23, 42, 0.48)' },
+  dialog: { width: '100%', maxWidth: 640, maxHeight: '88%', overflow: 'hidden', borderRadius: 16, backgroundColor: colors.background, boxShadow: '0px 16px 48px rgba(15, 23, 42, 0.22)' } as object,
+  dialogHeader: { minHeight: 68, paddingHorizontal: 24 },
+  dialogBody: { padding: 24 },
+  dialogFooter: { padding: 18 },
+  safeArea: { flex: 1, backgroundColor: colors.surface },
   container: { flex: 1, backgroundColor: colors.background },
   header: { minHeight: 64, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#e2e8f0', backgroundColor: colors.surface, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { flex: 1, marginRight: 12, color: colors.text, fontSize: 19, fontWeight: '800' },
-  close: { color: colors.primaryDark, fontSize: 15, fontWeight: '700' },
-  closeButton: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'flex-end' },
   body: { padding: 16, paddingBottom: 28, gap: 14 },
   footer: { padding: 14, borderTopWidth: 1, borderTopColor: '#e5e7eb', backgroundColor: colors.surface },
 });

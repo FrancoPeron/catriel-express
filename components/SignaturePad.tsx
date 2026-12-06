@@ -1,9 +1,10 @@
 import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import Svg, { Path } from 'react-native-svg';
 import ViewShot, { ViewShotRef } from 'react-native-view-shot';
 import * as FileSystem from 'expo-file-system/legacy';
-import { colors } from './native';
+import { Button, colors } from './native';
 
 export interface SignaturePadRef {
   isEmpty: () => boolean;
@@ -11,8 +12,13 @@ export interface SignaturePadRef {
   clear: () => void;
 }
 
+const PAD = 6;
+
 const SignaturePad = forwardRef<SignaturePadRef>((_, ref) => {
   const [paths, setPaths] = useState<string[]>([]);
+  // Límites del trazo: la captura se hace sobre una copia recortada, así la firma ocupa todo su lugar en el comprobante.
+  const [box, setBox] = useState<{ minX: number; minY: number; maxX: number; maxY: number } | null>(null);
+  const clear = () => { setPaths([]); setBox(null); };
   const viewShotRef = useRef<ViewShotRef>(null);
 
   useImperativeHandle(ref, () => ({
@@ -23,10 +29,13 @@ const SignaturePad = forwardRef<SignaturePadRef>((_, ref) => {
       const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
       return `data:image/png;base64,${base64}`;
     },
-    clear: () => setPaths([]),
+    clear,
   }), [paths]);
 
   const appendPoint = (x: number, y: number, start = false) => {
+    setBox(current => current
+      ? { minX: Math.min(current.minX, x), minY: Math.min(current.minY, y), maxX: Math.max(current.maxX, x), maxY: Math.max(current.maxY, y) }
+      : { minX: x, minY: y, maxX: x, maxY: y });
     setPaths(current => {
       if (start) return [...current, `M ${x} ${y}`];
       if (!current.length) return [`M ${x} ${y}`];
@@ -38,31 +47,40 @@ const SignaturePad = forwardRef<SignaturePadRef>((_, ref) => {
 
   return (
     <View style={signatureStyles.container}>
-      <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 1, result: 'tmpfile' }}>
-        <View
-          style={signatureStyles.canvas}
-          onTouchStart={event => appendPoint(event.nativeEvent.locationX, event.nativeEvent.locationY, true)}
-          onTouchMove={event => appendPoint(event.nativeEvent.locationX, event.nativeEvent.locationY)}
-        >
-          <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
-            {paths.map((path, index) => <Path key={index} d={path} stroke="#111827" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
-          </Svg>
-          {!paths.length && <Text pointerEvents="none" style={signatureStyles.hint}>Firmá dentro del recuadro</Text>}
+      <View
+        style={signatureStyles.canvas}
+        onTouchStart={event => appendPoint(event.nativeEvent.locationX, event.nativeEvent.locationY, true)}
+        onTouchMove={event => appendPoint(event.nativeEvent.locationX, event.nativeEvent.locationY)}
+      >
+        <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {paths.map((path, index) => <Path key={index} d={path} stroke="#111827" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
+        </Svg>
+        {!paths.length && <Text pointerEvents="none" style={signatureStyles.hint}>Firmá dentro del recuadro</Text>}
+      </View>
+      {/* Copia fuera de pantalla, sin recuadro ni fondo y recortada al trazo: es la que se guarda en el comprobante. */}
+      {box && (
+        <View pointerEvents="none" style={signatureStyles.offscreen}>
+          <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 1, result: 'tmpfile' }}>
+            <Svg
+              width={box.maxX - box.minX + PAD * 2}
+              height={box.maxY - box.minY + PAD * 2}
+              viewBox={`${box.minX - PAD} ${box.minY - PAD} ${box.maxX - box.minX + PAD * 2} ${box.maxY - box.minY + PAD * 2}`}
+            >
+              {paths.map((path, index) => <Path key={index} d={path} stroke="#111827" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
+            </Svg>
+          </ViewShot>
         </View>
-      </ViewShot>
-      <Pressable onPress={() => setPaths([])} style={signatureStyles.clear}>
-        <Text style={signatureStyles.clearText}>Limpiar firma</Text>
-      </Pressable>
+      )}
+      <Button title="Limpiar firma" icon="refresh" compact variant="secondary" onPress={clear} style={{ alignSelf: "flex-end" }} />
     </View>
   );
 });
 
 const signatureStyles = StyleSheet.create({
   container: { width: '100%', gap: 8 },
-  canvas: { height: 230, backgroundColor: '#ffffff', borderColor: colors.border, borderWidth: 1, borderRadius: 10, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+  canvas: { height: 440, backgroundColor: '#ffffff', borderColor: colors.border, borderWidth: 1, borderRadius: 10, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+  offscreen: { position: 'absolute', left: -10000, top: 0 },
   hint: { color: colors.placeholder, fontSize: 15 },
-  clear: { alignSelf: 'flex-end', paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#e5e7eb', borderRadius: 8 },
-  clearText: { color: colors.text, fontWeight: '600' },
 });
 
 export default SignaturePad;

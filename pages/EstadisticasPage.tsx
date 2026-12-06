@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../components/Typography';
+import DateInput from '../components/DateInput';
 import { Encomienda, AbonoEn, UserProfile } from '../types';
 import { getEncomiendasByDateRange } from '../services/encomiendaService';
 import { exportToExcel } from '../services/excelService';
 import { getAllUsers, softDeleteUser, toggleUserBlockStatus, updateUserRole } from '../services/userService';
 import { useAuth } from '../hooks/useAuth';
-import { AppModal, Button, Divider, LoadingView, colors, confirmAction, showAlert, styles } from '../components/native';
+import { AppModal, Avatar, Button, Divider, Icon, IconName, LoadingView, colors, confirmAction, showAlert, styles } from '../components/native';
 
 const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-const displayDate = (date: Date | null) => date ? date.toLocaleDateString('es-AR') : 'Seleccionar fecha';
 const money = (value: number) => `$${value.toLocaleString('es-AR')}`;
 
 type Summary = {
@@ -39,13 +39,104 @@ const summarize = (items: Encomienda[]): Summary => {
   };
 };
 
-const StatCard = ({ title, value, detail }: { title: string; value: string | number; detail: string }) => (
+const StatCard = ({ title, value, detail, icon }: { title: string; value: string | number; detail: string; icon: IconName }) => (
   <View style={[styles.card, { flex: 1, minWidth: '44%', borderLeftWidth: 4, borderLeftColor: colors.primary }]}>
-    <Text style={{ color: colors.muted, fontSize: 14, fontWeight: '600' }}>{title}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 }}>
+      <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: '#fff7ed', alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={icon} size={17} color={colors.primaryDark} />
+      </View>
+      <Text style={{ flex: 1, color: colors.muted, fontSize: 14, fontWeight: '600' }} numberOfLines={2}>{title}</Text>
+    </View>
     <Text style={{ color: colors.text, fontSize: 27, fontWeight: '800', marginTop: 5 }}>{value}</Text>
     <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>{detail}</Text>
   </View>
 );
+
+type WorkerStat = { name: string; received: number; receivedAmount: number; delivered: number };
+
+// Agrupa por nombre de trabajador: quién recibió (cargó) cada encomienda y quién la entregó.
+const summarizeWorkers = (items: Encomienda[]): WorkerStat[] => {
+  const map = new Map<string, WorkerStat>();
+  const get = (name: string) => {
+    if (!map.has(name)) map.set(name, { name, received: 0, receivedAmount: 0, delivered: 0 });
+    return map.get(name)!;
+  };
+  for (const item of items) {
+    if (item.recibioUsuario) {
+      const worker = get(item.recibioUsuario);
+      worker.received += 1;
+      worker.receivedAmount += Number(item.precio) || 0;
+    }
+    if (item.entregoUsuario) get(item.entregoUsuario).delivered += 1;
+  }
+  return [...map.values()].sort((a, b) => (b.received + b.delivered) - (a.received + a.delivered) || a.name.localeCompare(b.name));
+};
+
+const WorkerBar = ({ value, max, color }: { value: number; max: number; color: string }) => (
+  <View style={{ height: 6, borderRadius: 3, backgroundColor: '#eef2f6', overflow: 'hidden' }}>
+    <View style={{ width: `${max ? (value / max) * 100 : 0}%`, height: '100%', borderRadius: 3, backgroundColor: color }} />
+  </View>
+);
+
+const WorkerStats = ({ items }: { items: Encomienda[] }) => {
+  const [period, setPeriod] = useState<'today' | 'month'>('month');
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const workers = useMemo(
+    () => summarizeWorkers(period === 'today' ? items.filter(item => item.fechaCreacion.toDate() >= startOfToday) : items),
+    [items, period],
+  );
+  const maxReceived = Math.max(0, ...workers.map(worker => worker.received));
+  const maxDelivered = Math.max(0, ...workers.map(worker => worker.delivered));
+  const periods: { key: 'today' | 'month'; label: string }[] = [{ key: 'today', label: 'Hoy' }, { key: 'month', label: 'Este mes' }];
+
+  return (
+    <View style={[styles.card, { gap: 12 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+        <Text style={styles.sectionTitle}>Rendimiento por trabajador</Text>
+        <View style={{ flexDirection: 'row', padding: 3, borderRadius: 10, backgroundColor: '#eef2f6' }}>
+          {periods.map(option => {
+            const active = option.key === period;
+            return (
+              <Pressable
+                key={option.key}
+                onPress={() => setPeriod(option.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: active ? colors.surface : 'transparent' }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: active ? colors.text : colors.muted }}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      {!workers.length && <Text style={styles.muted}>No hay movimientos de trabajadores en este período.</Text>}
+      {workers.map(worker => (
+        <View key={worker.name} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
+          <Avatar name={worker.name} size={40} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+              <Text style={{ flex: 1, color: colors.text, fontSize: 15, fontWeight: '700' }} numberOfLines={1}>{worker.name}</Text>
+              <Text style={{ color: colors.text, fontSize: 15, fontWeight: '800' }}>{money(worker.receivedAmount)}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 14 }}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>Recibió <Text style={{ color: colors.text, fontWeight: '700' }}>{worker.received}</Text></Text>
+                <WorkerBar value={worker.received} max={maxReceived} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>Entregó <Text style={{ color: colors.text, fontWeight: '700' }}>{worker.delivered}</Text></Text>
+                <WorkerBar value={worker.delivered} max={maxDelivered} color="#22a55a" />
+              </View>
+            </View>
+          </View>
+        </View>
+      ))}
+      <Text style={styles.muted}>El monto es lo cobrado en las encomiendas que recibió cada uno. Se cuentan las encomiendas creadas en el período.</Text>
+    </View>
+  );
+};
 
 const UserManagement = () => {
   const { user: currentUser } = useAuth();
@@ -105,7 +196,7 @@ const UserManagement = () => {
       {loadError && (
         <View style={{ gap: 10 }}>
           <Text style={{ color: colors.red, fontSize: 14 }}>No se pudo cargar la lista. Verificá los permisos de administrador y tu conexión.</Text>
-          <Button title="Reintentar" compact variant="outline" onPress={() => void loadUsers()} />
+          <Button title="Reintentar" icon="refresh" compact variant="outline" onPress={() => void loadUsers()} />
         </View>
       )}
       {!users.length && <Text style={styles.muted}>No hay usuarios para mostrar.</Text>}
@@ -113,15 +204,13 @@ const UserManagement = () => {
         const ownProfile = item.uid === currentUser?.uid;
         return (
           <View key={item.uid} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 9, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
-            {item.photoURL
-              ? <Image source={{ uri: item.photoURL }} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#fef3c7' }} />
-              : <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#fde68a', justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: colors.primaryDark, fontSize: 17, fontWeight: '800' }}>{item.displayName.slice(0, 1).toUpperCase()}</Text></View>}
+            <Avatar name={item.displayName} photoURL={item.photoURL} size={44} />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: colors.text, fontSize: 14, fontWeight: '700' }}>{item.displayName}{ownProfile ? ' (Vos)' : ''}</Text>
               <Text style={{ color: colors.muted, fontSize: 12 }}>{item.email}</Text>
               <Text style={{ color: item.isBlocked ? colors.red : colors.primaryDark, fontSize: 12, fontWeight: '700' }}>{item.role}{item.isBlocked ? ' · Bloqueado' : ''}</Text>
             </View>
-            {!ownProfile && <Button title="•••" compact variant="outline" onPress={() => setSelectedUser(item)} />}
+            {!ownProfile && <Button title={`Administrar a ${item.displayName}`} icon="ellipsis-horizontal" iconOnly compact variant="ghost" onPress={() => setSelectedUser(item)} />}
           </View>
         );
       })}
@@ -131,9 +220,9 @@ const UserManagement = () => {
             <Text style={styles.sectionTitle}>{selectedUser.displayName}</Text>
             <Text style={styles.muted}>{selectedUser.email}</Text>
             <Divider />
-            <Button title={selectedUser.role === 'Admin' ? 'Hacer empleado' : 'Hacer administrador'} variant="outline" onPress={() => void changeRole(selectedUser)} />
-            <Button title={selectedUser.isBlocked ? 'Desbloquear usuario' : 'Bloquear usuario'} variant="secondary" onPress={() => void toggleBlock(selectedUser)} />
-            <Button title="Eliminar usuario" variant="danger" onPress={() => void deleteUser(selectedUser)} />
+            <Button title={selectedUser.role === 'Admin' ? 'Hacer empleado' : 'Hacer administrador'} icon={selectedUser.role === 'Admin' ? 'person-outline' : 'shield-checkmark-outline'} variant="outline" onPress={() => void changeRole(selectedUser)} />
+            <Button title={selectedUser.isBlocked ? 'Desbloquear usuario' : 'Bloquear usuario'} icon={selectedUser.isBlocked ? 'lock-open-outline' : 'lock-closed-outline'} variant="secondary" onPress={() => void toggleBlock(selectedUser)} />
+            <Button title="Eliminar usuario" icon="trash-outline" variant="danger" onPress={() => void deleteUser(selectedUser)} />
           </View>
         )}
       </AppModal>
@@ -148,7 +237,6 @@ const EstadisticasPage = () => {
   const [loadError, setLoadError] = useState(false);
   const [startDate, setStartDate] = useState<Date | null>(null);
   const [endDate, setEndDate] = useState<Date | null>(null);
-  const [dateTarget, setDateTarget] = useState<'start' | 'end' | null>(null);
 
   const loadEncomiendas = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true);
@@ -227,24 +315,16 @@ const EstadisticasPage = () => {
     }
   };
 
-  const handleDateChange = (event: DateTimePickerEvent, date?: Date) => {
-    const target = dateTarget;
-    setDateTarget(null);
-    if (event.type === 'dismissed' || !date || !target) return;
-    if (target === 'start') setStartDate(date);
-    else setEndDate(date);
-  };
-
   if (loading) return <LoadingView message="Cargando estadísticas..." />;
 
   const SummaryGrid = ({ title, summary }: { title: string; summary: Summary }) => (
     <View style={{ gap: 10 }}>
       <Text style={styles.sectionTitle}>{title}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        <StatCard title="Ganancias" value={money(summary.total)} detail={`${summary.count} encomiendas`} />
-        <StatCard title="Efectivo" value={money(summary.cash)} detail={`${summary.cashCount} encomiendas`} />
-        <StatCard title="Transferencia" value={money(summary.transfer)} detail={`${summary.transferCount} encomiendas`} />
-        <StatCard title="Cuenta corriente" value={money(summary.account)} detail={`${summary.accountCount} encomiendas`} />
+        <StatCard icon="trending-up-outline" title="Ganancias" value={money(summary.total)} detail={`${summary.count} encomiendas`} />
+        <StatCard icon="cash-outline" title="Efectivo" value={money(summary.cash)} detail={`${summary.cashCount} encomiendas`} />
+        <StatCard icon="swap-horizontal-outline" title="Transferencia" value={money(summary.transfer)} detail={`${summary.transferCount} encomiendas`} />
+        <StatCard icon="card-outline" title="Cuenta corriente" value={money(summary.account)} detail={`${summary.accountCount} encomiendas`} />
       </View>
     </View>
   );
@@ -252,44 +332,30 @@ const EstadisticasPage = () => {
   return (
     <View style={styles.screen}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { width: '100%', maxWidth: 1000, alignSelf: 'center' }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadEncomiendas(false); }} tintColor={colors.primary} />}
       >
         <Text style={styles.title}>Estadísticas</Text>
         {loadError && (
           <View style={[styles.card, { gap: 10 }]}>
             <Text style={{ color: colors.red, fontSize: 14 }}>No se pudieron cargar las encomiendas para las estadísticas. Verificá tu conexión e intentá nuevamente.</Text>
-            <Button title="Reintentar" compact variant="outline" onPress={() => void loadEncomiendas()} />
+            <Button title="Reintentar" icon="refresh" compact variant="outline" onPress={() => void loadEncomiendas()} />
           </View>
         )}
         <SummaryGrid title="Rendimiento de hoy" summary={todaySummary} />
         <SummaryGrid title="Rendimiento del mes" summary={monthSummary} />
+        <WorkerStats items={monthEncomiendas} />
 
         <View style={[styles.card, { gap: 12 }]}>
           <Text style={styles.sectionTitle}>Exportar resumen por fecha</Text>
-          <Pressable style={{ gap: 5 }} onPress={() => setDateTarget('start')}>
-            <Text style={styles.label}>Desde</Text>
-            <Text style={styles.field}>{displayDate(startDate)}</Text>
-          </Pressable>
-          <Pressable style={{ gap: 5 }} onPress={() => setDateTarget('end')}>
-            <Text style={styles.label}>Hasta</Text>
-            <Text style={styles.field}>{displayDate(endDate)}</Text>
-          </Pressable>
-          <Button title="Generar y compartir Excel" onPress={() => void exportSummary()} />
+          <DateInput label="Desde" value={startDate} onChange={setStartDate} maximumDate={new Date()} />
+          <DateInput label="Hasta" value={endDate} onChange={setEndDate} maximumDate={new Date()} />
+          <Button title="Generar y compartir Excel" icon="download-outline" onPress={() => void exportSummary()} />
           <Text style={styles.muted}>Si no se seleccionan ambas fechas, se exportará el último mes completo.</Text>
         </View>
 
         <UserManagement />
       </ScrollView>
-      {dateTarget && (
-        <DateTimePicker
-          value={dateTarget === 'start' ? startDate || new Date() : endDate || new Date()}
-          mode="date"
-          display="default"
-          onChange={handleDateChange}
-          maximumDate={new Date()}
-        />
-      )}
     </View>
   );
 };

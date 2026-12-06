@@ -1,11 +1,14 @@
 import NetInfo from '@react-native-community/netinfo';
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
+  getDoc,
+  setDoc,
   DocumentData,
   getDocs,
+  onSnapshot,
+  Unsubscribe,
   limit as firestoreLimit,
   orderBy,
   query,
@@ -51,7 +54,39 @@ const isFirestoreUnavailable = (error: unknown): error is { code: string } =>
 const hydrateEncomienda = (value: Encomienda): Encomienda => ({
   ...value,
   fechaCreacion: normalizeTimestamp(value.fechaCreacion),
+  ...(value.fechaEntrega ? { fechaEntrega: normalizeTimestamp(value.fechaEntrega) } : {}),
 });
+
+// Fecha de entrega de una encomienda entregada (para ordenar). Las viejas no la tenían guardada:
+// se usa la de la firma de quien la recibió y, si tampoco está, la de creación.
+export const deliveryDate = (item: Encomienda): Date => {
+  if (item.fechaEntrega) return item.fechaEntrega.toDate();
+  const signed = item.firmaRecibo?.fecha ? new Date(item.firmaRecibo.fecha) : null;
+  if (signed && !Number.isNaN(signed.getTime())) return signed;
+  return item.fechaCreacion.toDate();
+};
+
+// Mes en el que aparece en "Entregados". Las entregadas antes de guardar la fecha de entrega
+// se agrupan por mes de creación, que es por el único dato por el que se pueden pedir al servidor.
+export const deliveredMonthOf = (item: Encomienda): string => {
+  const date = item.fechaEntrega ? item.fechaEntrega.toDate() : item.fechaCreacion.toDate();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+};
+
+// Último mes con entregadas sin fecha de entrega guardada (antes de este cambio). Hasta ese mes inclusive
+// también se piden por fecha de creación; desde el siguiente alcanza con la fecha de entrega.
+const LAST_MONTH_WITHOUT_DELIVERY_DATE = '2026-12';
+
+const monthRange = (month: string): [Date, Date] | null => {
+  const [year, monthNumber] = month.split('-').map(Number);
+  if (!year || !monthNumber || monthNumber < 1 || monthNumber > 12) return null;
+  return [new Date(year, monthNumber - 1, 1), new Date(year, monthNumber, 1)];
+};
+
+const isOffline = async () => {
+  const network = await NetInfo.fetch();
+  return !network.isConnected || network.isInternetReachable === false;
+};
 
 const getCachedEncomiendas = async (): Promise<Encomienda[]> => {
   const stored = await offlineStorage.getItem(ENCOMIENDAS_CACHE_KEY);
@@ -101,9 +136,16 @@ export const getOfflineQueue = async (): Promise<OfflineAction[]> => {
   const queueJson = await offlineStorage.getItem(OFFLINE_QUEUE_KEY);
   if (!queueJson) return [];
   const queue = JSON.parse(queueJson) as OfflineAction[];
-  return queue.map(action => action.type === 'CREATE'
-    ? { ...action, payload: { ...action.payload, fechaCreacion: normalizeTimestamp(action.payload.fechaCreacion) } }
-    : action);
+  // La cola se guarda como JSON: las fechas vuelven como objetos comunes y hay que convertirlas otra vez.
+  return queue.map(action => {
+    if (action.type === 'CREATE') {
+      return { ...action, payload: { ...action.payload, fechaCreacion: normalizeTimestamp(action.payload.fechaCreacion) } };
+    }
+    if (action.type === 'UPDATE' && action.payload.changes.fechaEntrega) {
+      return { ...action, payload: { ...action.payload, changes: { ...action.payload.changes, fechaEntrega: normalizeTimestamp(action.payload.changes.fechaEntrega) } } };
+    }
+    return action;
+  });
 };
 
 const saveOfflineQueue = (queue: OfflineAction[]) => offlineStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
@@ -137,12 +179,50 @@ export const getEncomiendas = async (maxItems = 50): Promise<Encomienda[]> => {
   return result;
 };
 
+const scanByEstado = async (
+  maxItems: number,
+  cursor: QueryDocumentSnapshot<DocumentData> | null,
+  month: string | undefined,
+  estado: EstadoEnvio,
+): Promise<EncomiendaPage> => {
+  const BATCH = 100;
+  const base: QueryConstraint[] = [];
+  if (month) {
+    const [year, monthNumber] = month.split('-').map(Number);
+    base.push(
+      where('fechaCreacion', '>=', Timestamp.fromDate(new Date(year, monthNumber - 1, 1))),
+      where('fechaCreacion', '<', Timestamp.fromDate(new Date(year, monthNumber, 1))),
+    );
+  }
+  base.push(orderBy(month ? 'fechaCreacion' : 'numeroComprobante', 'desc'));
+  const found: QueryDocumentSnapshot<DocumentData>[] = [];
+  let position = cursor;
+  let exhausted = false;
+  // Se leen tandas hasta juntar una página más una (para saber si hay más) o llegar al final.
+  while (found.length <= maxItems && !exhausted) {
+    const snapshot = await getDocs(query(encomiendasCollection, ...base, ...(position ? [startAfter(position)] : []), firestoreLimit(BATCH)));
+    for (const document of snapshot.docs) {
+      if (document.data().estado === estado) found.push(document);
+      if (found.length > maxItems) break;
+    }
+    exhausted = snapshot.docs.length < BATCH;
+    position = snapshot.docs.at(-1) ?? position;
+  }
+  const pageDocs = found.slice(0, maxItems);
+  const items = pageDocs.map(item => hydrateEncomienda({ id: item.id, ...item.data() } as Encomienda));
+  void cacheEncomiendas(items);
+  return { items, cursor: pageDocs.at(-1) ?? cursor, hasMore: found.length > maxItems };
+};
+
 export const getEncomiendasPage = async (
   maxItems = 25,
   cursor: QueryDocumentSnapshot<DocumentData> | null = null,
   month?: string,
+  estado?: EstadoEnvio,
 ): Promise<EncomiendaPage> => {
   const constraints: QueryConstraint[] = [];
+  // Cada pestaña (En camino, En entrega, Entregados) pide al servidor solo las suyas.
+  if (estado) constraints.push(where('estado', '==', estado));
   if (month) {
     const [year, monthNumber] = month.split('-').map(Number);
     if (!year || !monthNumber || monthNumber < 1 || monthNumber > 12) {
@@ -159,6 +239,7 @@ export const getEncomiendasPage = async (
   const network = await NetInfo.fetch();
   if (!network.isConnected || network.isInternetReachable === false) {
     const cached = (await getCachedEncomiendas())
+      .filter(item => !estado || item.estado === estado)
       .filter(item => !month || (() => {
         const date = item.fechaCreacion.toDate();
         return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}` === month;
@@ -168,7 +249,16 @@ export const getEncomiendasPage = async (
     return { items, cursor: null, hasMore: false };
   }
   try {
-    const snapshot = await getDocs(query(encomiendasCollection, ...constraints));
+    let snapshot;
+    try {
+      snapshot = await getDocs(query(encomiendasCollection, ...constraints));
+    } catch (error) {
+      // Filtrar por estado en el servidor necesita un índice compuesto en Firestore.
+      // Mientras no exista, se recorren las encomiendas en orden y se filtra acá.
+      if (!estado || (error as { code?: string })?.code !== 'failed-precondition') throw error;
+      console.warn('Falta el índice de Firestore para filtrar por estado; se filtra en el dispositivo.');
+      return await scanByEstado(maxItems, cursor, month, estado);
+    }
     const pageDocs = snapshot.docs.slice(0, maxItems);
     const items = pageDocs.map(item => hydrateEncomienda({ id: item.id, ...item.data() } as Encomienda));
     void cacheEncomiendas(items);
@@ -181,6 +271,7 @@ export const getEncomiendasPage = async (
     if (!isFirestoreUnavailable(error)) throw error;
     if (cursor) return { items: [], cursor, hasMore: false };
     const cached = (await getCachedEncomiendas())
+      .filter(item => !estado || item.estado === estado)
       .filter(item => !month || (() => {
         const date = item.fechaCreacion.toDate();
         return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}` === month;
@@ -189,6 +280,115 @@ export const getEncomiendasPage = async (
     if (!cached.length) throw error;
     console.warn('Firestore no está disponible; se muestran las encomiendas guardadas en el dispositivo.');
     return { items: cached.slice(0, maxItems), cursor: null, hasMore: false };
+  }
+};
+
+// Busca una encomienda por número en todo el historial. Cuesta una sola lectura (o ninguna si no existe),
+// y usa el índice simple que Firestore crea solo. Sin conexión busca en las guardadas en el dispositivo.
+export const getEncomiendaByNumero = async (numero: number): Promise<Encomienda | null> => {
+  const fromCache = async () => (await getCachedEncomiendas()).find(item => item.numeroComprobante === numero) ?? null;
+  const network = await NetInfo.fetch();
+  if (!network.isConnected || network.isInternetReachable === false) return fromCache();
+  try {
+    const snapshot = await getDocs(query(encomiendasCollection, where('numeroComprobante', '==', numero), firestoreLimit(1)));
+    const found = snapshot.docs[0];
+    return found ? hydrateEncomienda({ id: found.id, ...found.data() } as Encomienda) : null;
+  } catch (error) {
+    if (!isFirestoreUnavailable(error)) throw error;
+    return fromCache();
+  }
+};
+
+// En vivo: todas las encomiendas de un estado activo (En camino / En entrega), de la más nueva a la más vieja.
+// Al suscribirse se lee una vez cada una; después solo se lee lo que cambia. Sin conexión se usan las guardadas.
+export const subscribeEncomiendasByEstado = (
+  estado: EstadoEnvio,
+  onData: (items: Encomienda[]) => void,
+  onError: (error: unknown) => void,
+): Unsubscribe => {
+  let closed = false;
+  let fromServer = false;
+  const fromCache = async () => {
+    const cached = (await getCachedEncomiendas())
+      .filter(item => item.estado === estado)
+      .sort((a, b) => (b.numeroComprobante || 0) - (a.numeroComprobante || 0));
+    if (!closed && !fromServer) onData(cached);
+  };
+  const activeQuery = query(encomiendasCollection, where('estado', '==', estado), orderBy('numeroComprobante', 'desc'));
+  const toItems = (docs: QueryDocumentSnapshot<DocumentData>[]) => docs.map(item => hydrateEncomienda({ id: item.id, ...item.data() } as Encomienda));
+  let live = false;
+  // 1. Lo guardado en el dispositivo se muestra al instante (si hay algo guardado).
+  // 2. Una consulta común trae lo del servidor enseguida; la escucha en vivo puede tardar en responder la primera vez.
+  // 3. Cuando la escucha responde, toma el control y avisa cada cambio.
+  void getCachedEncomiendas().then(cached => { if (cached.length) void fromCache(); });
+  void getDocs(activeQuery)
+    .then(snapshot => {
+      if (closed || live) return;
+      fromServer = true;
+      onData(toItems(snapshot.docs));
+    })
+    .catch(error => {
+      if (!live && isFirestoreUnavailable(error)) void fromCache();
+    });
+  const unsubscribe = onSnapshot(
+    activeQuery,
+    snapshot => {
+      // Sin conexión la escucha responde con lo que tenga en memoria; eso no reemplaza a lo del servidor.
+      if (snapshot.metadata.fromCache && !snapshot.docs.length) return;
+      live = true;
+      fromServer = true;
+      const items = toItems(snapshot.docs);
+      void cacheEncomiendas(items);
+      if (!closed) onData(items);
+    },
+    error => {
+      if (isFirestoreUnavailable(error)) void fromCache();
+      else onError(error);
+    },
+  );
+  return () => {
+    closed = true;
+    unsubscribe();
+  };
+};
+
+// Entregadas en un mes, según la fecha de entrega, de la última a la primera.
+export const getEntregadosByMonth = async (month: string): Promise<Encomienda[]> => {
+  const range = monthRange(month);
+  if (!range) return [];
+  const [start, end] = range;
+  const sortByDelivery = (items: Encomienda[]) => items.sort((a, b) => deliveryDate(b).getTime() - deliveryDate(a).getTime());
+  const fromCache = async () => sortByDelivery((await getCachedEncomiendas())
+    .filter(item => item.estado === EstadoEnvio.Entregado && deliveredMonthOf(item) === month));
+  if (await isOffline()) return fromCache();
+  try {
+    const range = [Timestamp.fromDate(start), Timestamp.fromDate(end)] as const;
+    const byDelivery = getDocs(query(
+      encomiendasCollection,
+      where('estado', '==', EstadoEnvio.Entregado),
+      where('fechaEntrega', '>=', range[0]),
+      where('fechaEntrega', '<', range[1]),
+      orderBy('fechaEntrega', 'desc'),
+    ));
+    const byCreation = month <= LAST_MONTH_WITHOUT_DELIVERY_DATE
+      ? getDocs(query(
+        encomiendasCollection,
+        where('estado', '==', EstadoEnvio.Entregado),
+        where('fechaCreacion', '>=', range[0]),
+        where('fechaCreacion', '<', range[1]),
+        orderBy('fechaCreacion', 'desc'),
+      ))
+      : null;
+    const byId = new Map<string, Encomienda>();
+    for (const snapshot of await Promise.all([byDelivery, byCreation])) {
+      snapshot?.docs.forEach(item => byId.set(item.id, hydrateEncomienda({ id: item.id, ...item.data() } as Encomienda)));
+    }
+    const items = sortByDelivery(Array.from(byId.values()).filter(item => deliveredMonthOf(item) === month));
+    void cacheEncomiendas(items);
+    return items;
+  } catch (error) {
+    if (!isFirestoreUnavailable(error)) throw error;
+    return fromCache();
   }
 };
 
@@ -220,11 +420,55 @@ export const getEncomiendasByDateRange = async (start: Date, end: Date): Promise
 const cleanUndefined = <T extends Record<string, unknown>>(data: T): Partial<T> =>
   Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) as Partial<T>;
 
+// ---- Firmas ----
+// Las firmas nuevas guardan la imagen en un registro aparte (encomiendas/{id}/firmas/{tipo}) y en la encomienda
+// queda solo quién firmó y cuándo. Así las listas no bajan imágenes. Las firmas viejas siguen dentro de la
+// encomienda y se leen como siempre. Si no se puede guardar aparte (por ejemplo, por las reglas de Firestore),
+// la firma se guarda dentro de la encomienda como antes: nunca se pierde.
+type FirmaTipo = 'entrega' | 'recibo';
+const firmaRef = (id: string, tipo: FirmaTipo) => doc(db, 'encomiendas', id, 'firmas', tipo);
+const firmaImages = new Map<string, string>();
+
+const storeFirmaApart = async (id: string, tipo: FirmaTipo, firma: Firma | undefined): Promise<Firma | undefined> => {
+  if (!firma?.dataUrl) return firma;
+  try {
+    await setDoc(firmaRef(id, tipo), { dataUrl: firma.dataUrl, fecha: firma.fecha });
+    firmaImages.set(`${id}/${tipo}`, firma.dataUrl);
+    return { aclaracion: firma.aclaracion, fecha: firma.fecha, dataUrl: '', separada: true };
+  } catch (error) {
+    console.warn('No se pudo guardar la firma aparte; queda dentro de la encomienda.', error);
+    return firma;
+  }
+};
+
+// Imagen de una firma, esté dentro de la encomienda (viejas) o aparte (nuevas). Las de aparte cuestan una lectura
+// la primera vez y después quedan en memoria.
+export const getFirmaImage = async (id: string | undefined, tipo: FirmaTipo, firma: Firma | undefined): Promise<string | null> => {
+  if (!firma) return null;
+  if (firma.dataUrl) return firma.dataUrl;
+  if (!firma.separada || !id) return null;
+  const key = `${id}/${tipo}`;
+  const known = firmaImages.get(key);
+  if (known) return known;
+  const snapshot = await getDoc(firmaRef(id, tipo));
+  const dataUrl = snapshot.exists() ? String(snapshot.data().dataUrl || '') : '';
+  if (!dataUrl) return null;
+  firmaImages.set(key, dataUrl);
+  return dataUrl;
+};
+
+const deleteFirmas = async (id: string) => {
+  await Promise.all((['entrega', 'recibo'] as const).map(tipo => deleteDoc(firmaRef(id, tipo)).catch(() => undefined)));
+};
+
 const createOnline = async (encomienda: Omit<Encomienda, 'id' | 'numeroComprobante'>): Promise<string> => {
   const last = await getDocs(query(encomiendasCollection, orderBy('numeroComprobante', 'desc'), firestoreLimit(1)));
   const lastNumber = last.empty ? 0 : Number(last.docs[0].data().numeroComprobante || 0);
-  const result = await addDoc(encomiendasCollection, cleanUndefined({
+  const result = doc(encomiendasCollection);
+  const firmaEntrega = await storeFirmaApart(result.id, 'entrega', encomienda.firmaEntrega);
+  await setDoc(result, cleanUndefined({
     ...encomienda,
+    firmaEntrega,
     numeroComprobante: lastNumber + 1,
   }));
   await cacheEncomiendas([{
@@ -236,7 +480,10 @@ const createOnline = async (encomienda: Omit<Encomienda, 'id' | 'numeroComproban
 };
 
 const updateOnline = async (id: string, changes: Partial<Encomienda>) => {
-  const cleanChanges = cleanUndefined(changes as Record<string, unknown>);
+  const prepared: Partial<Encomienda> = { ...changes };
+  if (changes.firmaEntrega) prepared.firmaEntrega = await storeFirmaApart(id, 'entrega', changes.firmaEntrega);
+  if (changes.firmaRecibo) prepared.firmaRecibo = await storeFirmaApart(id, 'recibo', changes.firmaRecibo);
+  const cleanChanges = cleanUndefined(prepared as Record<string, unknown>);
   await updateDoc(doc(db, 'encomiendas', id), cleanChanges);
   await updateCachedEncomienda(id, changes);
 };
@@ -284,13 +531,14 @@ export const deleteEncomienda = async (id: string): Promise<void> => {
     return;
   }
   await deleteDoc(doc(db, 'encomiendas', id));
+  await deleteFirmas(id);
   await removeCachedEncomienda(id);
 };
 
 export const updateEncomiendaStatus = async (id: string, estado: EstadoEnvio, user: string): Promise<void> => {
   await updateEncomienda(id, {
     estado,
-    ...(estado === EstadoEnvio.Entregado ? { entregoUsuario: user } : {}),
+    ...(estado === EstadoEnvio.Entregado ? { entregoUsuario: user, fechaEntrega: Timestamp.now() } : {}),
   });
 };
 
@@ -312,6 +560,7 @@ export const syncOfflineChanges = async (): Promise<void> => {
         await updateOnline(action.payload.id, action.payload.changes);
       } else {
         await deleteDoc(doc(db, 'encomiendas', action.payload.id));
+        await deleteFirmas(action.payload.id);
         await removeCachedEncomienda(action.payload.id);
       }
       await saveOfflineQueue(queue.slice(index + 1));

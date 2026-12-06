@@ -21,9 +21,12 @@ export enum AbonoEn {
 
 
 export interface Firma {
+    // Imagen de la firma. En las firmas nuevas va vacía: la imagen está aparte, en
+    // encomiendas/{id}/firmas/{entrega|recibo}, para que las listas no bajen imágenes.
     dataUrl: string;
     aclaracion: string;
     fecha: string; // ISO string
+    separada?: boolean; // true = la imagen está guardada aparte
 }
 
 export interface Encomienda {
@@ -57,6 +60,7 @@ export interface Encomienda {
   estado: EstadoEnvio;
   recibioUsuario: string; // User who created it
   entregoUsuario?: string; // User who delivered it
+  fechaEntrega?: Timestamp; // Cuándo se entregó: ordena y agrupa la pestaña "Entregados"
 
   // Firmas
   firmaEntrega?: Firma;

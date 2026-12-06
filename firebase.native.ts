@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAuth, getReactNativePersistence, initializeAuth } from 'firebase/auth';
 import type { Auth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeFirestore } from 'firebase/firestore';
 import { app } from './firebaseConfig';
 
 let auth: Auth;
@@ -14,6 +14,7 @@ try {
   auth = getAuth(app);
 }
 
-const db = getFirestore(app);
+// En React Native el canal de streaming de Firestore no funciona bien: las escuchas en vivo van por long polling.
+const db = initializeFirestore(app, { experimentalForceLongPolling: true });
 
 export { app, auth, db };

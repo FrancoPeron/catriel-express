@@ -1,14 +1,90 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from './Typography';
 import { Timestamp } from 'firebase/firestore';
 import { useAuth } from '../hooks/useAuth';
 import { AbonoEn, Encomienda, EstadoEnvio, Firma, PagoEn } from '../types';
-import { addEncomienda, updateEncomienda } from '../services/encomiendaService';
-import { AppModal, Button, Field, SelectField, colors, showAlert, styles } from './native';
+import { addEncomienda, getFirmaImage, updateEncomienda } from '../services/encomiendaService';
+import { AppModal, Button, Field, Icon, IconName, SelectField, colors, showAlert, styles } from './native';
 import SignaturePad, { SignaturePadRef } from './SignaturePad';
 
 type FormValues = Omit<Encomienda, 'id' | 'numeroComprobante' | 'fechaCreacion' | 'recibioUsuario' | 'entregoUsuario' | 'firmaEntrega' | 'firmaRecibo' | 'isOffline'>;
-const STEPS = ['Remitente', 'Destinatario', 'Contenido', 'Pago', 'Firma'];
+// Muestra una firma ya guardada: las viejas traen la imagen, las nuevas la piden aparte (una lectura).
+const SavedSignature = ({ encomiendaId, firma }: { encomiendaId?: string; firma: Firma }) => {
+  const [uri, setUri] = useState<string | null>(firma.dataUrl || null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
+    setUri(firma.dataUrl || null);
+    if (!firma.dataUrl) {
+      getFirmaImage(encomiendaId, 'entrega', firma)
+        .then(value => { if (active) setUri(value); })
+        .catch(() => { if (active) setFailed(true); });
+    }
+    return () => { active = false; };
+  }, [encomiendaId, firma]);
+  const box = { width: '100%' as const, height: 130, backgroundColor: '#fff', borderRadius: 8 };
+  if (uri) return <Image source={{ uri }} style={[box, { resizeMode: 'contain' }]} />;
+  return (
+    <View style={[box, { alignItems: 'center', justifyContent: 'center' }]}>
+      <Text style={styles.muted}>{failed ? 'No se pudo cargar la firma (sin conexión).' : 'Cargando firma...'}</Text>
+    </View>
+  );
+};
+
+const STEPS = ['Remitente y destinatario', 'Contenido', 'Pago', 'Firma'];
+const STEP_ICONS: IconName[] = ['people-outline', 'cube-outline', 'cash-outline', 'create-outline'];
+
+// Indicador de pasos: círculos unidos por una línea; los pasos hechos muestran un tilde y se pueden tocar para volver.
+const Stepper = ({ step, onSelect }: { step: number; onSelect: (index: number) => void }) => (
+  <View style={stepperStyles.row} accessibilityRole="progressbar" accessibilityLabel={`Paso ${step + 1} de ${STEPS.length}: ${STEPS[step]}`}>
+    {STEPS.map((label, index) => {
+      const done = index < step;
+      const current = index === step;
+      return (
+        <React.Fragment key={label}>
+          {index > 0 && <View style={[stepperStyles.line, index <= step && stepperStyles.lineDone]} />}
+          <Pressable
+            disabled={!done}
+            onPress={() => onSelect(index)}
+            accessibilityRole="button"
+            accessibilityLabel={`Ir al paso ${index + 1}: ${label}`}
+            style={stepperStyles.item}
+          >
+            <View style={[stepperStyles.circle, done && stepperStyles.circleDone, current && stepperStyles.circleCurrent]}>
+              {done
+                ? <Icon name="checkmark" size={18} color={colors.onPrimary} />
+                : <Icon name={STEP_ICONS[index]} size={17} color={current ? colors.onPrimary : '#94a3b8'} />}
+            </View>
+            <Text style={[stepperStyles.label, (done || current) && stepperStyles.labelActive]} numberOfLines={2}>{label}</Text>
+          </Pressable>
+        </React.Fragment>
+      );
+    })}
+  </View>
+);
+
+const stepperStyles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'flex-start', paddingBottom: 4 },
+  item: { width: 76, alignItems: 'center', gap: 6 },
+  line: { flex: 1, height: 3, marginTop: 17, marginHorizontal: -20, borderRadius: 2, backgroundColor: '#e2e8f0' },
+  lineDone: { backgroundColor: colors.primary },
+  circle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 2, borderColor: '#e2e8f0' },
+  circleDone: { backgroundColor: colors.primary, borderColor: colors.primary },
+  circleCurrent: { backgroundColor: colors.primary, borderColor: colors.primary, shadowColor: colors.primary, shadowOpacity: 0.45, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } },
+  label: { color: '#94a3b8', fontSize: 12, lineHeight: 15, fontWeight: '600', textAlign: 'center' },
+  labelActive: { color: colors.text },
+});
+
+const SectionHeading = ({ icon, title }: { icon: IconName; title: string }) => (
+  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: '#fff7ed', alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={icon} size={17} color={colors.primaryDark} />
+    </View>
+    <Text style={styles.sectionTitle}>{title}</Text>
+  </View>
+);
 
 const emptyForm: FormValues = {
   destinatario: '',
@@ -43,6 +119,8 @@ const EncomiendaForm = ({
   encomienda: Encomienda | null;
 }) => {
   const { user } = useAuth();
+  const { width } = useWindowDimensions();
+  const twoColumns = width >= 720;
   const signatureRef = useRef<SignaturePadRef>(null);
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<FormValues>(emptyForm);
@@ -97,7 +175,8 @@ const EncomiendaForm = ({
 
     setSaving(true);
     try {
-      const signatureImage = await signatureRef.current?.toDataURL();
+      const pad = signatureRef.current;
+      const signatureImage = pad && !pad.isEmpty() ? await pad.toDataURL() : null;
       const savedSignature = signatureImage
         ? { dataUrl: signatureImage, aclaracion: aclaracion.trim() || form.remitente, fecha: new Date().toISOString() }
         : firmaEntrega;
@@ -123,22 +202,24 @@ const EncomiendaForm = ({
 
   const renderStep = () => {
     if (step === 0) return (
-      <View style={{ gap: 12 }}>
-        <Text style={styles.sectionTitle}>Remitente</Text>
-        <Field label="Nombre y apellido" value={form.remitente} onChangeText={value => update('remitente', value)} />
-        <Field label="Domicilio" value={form.remitenteDomicilio} onChangeText={value => update('remitenteDomicilio', value)} />
-        <Field label="Teléfono" keyboardType="phone-pad" value={form.remitenteTelefono} onChangeText={value => update('remitenteTelefono', value)} />
+      // Remitente y destinatario en un solo paso: lado a lado en pantallas anchas, uno debajo del otro en el celular.
+      <View style={{ flexDirection: twoColumns ? 'row' : 'column', gap: twoColumns ? 20 : 24 }}>
+        <View style={{ flex: twoColumns ? 1 : undefined, gap: 12 }}>
+          <SectionHeading icon="arrow-up-circle-outline" title="Remitente" />
+          <Field label="Nombre y apellido" value={form.remitente} onChangeText={value => update('remitente', value)} />
+          <Field label="Domicilio" value={form.remitenteDomicilio} onChangeText={value => update('remitenteDomicilio', value)} />
+          <Field label="Teléfono" keyboardType="phone-pad" value={form.remitenteTelefono} onChangeText={value => update('remitenteTelefono', value)} />
+        </View>
+        {!twoColumns && <View style={{ height: 1, backgroundColor: '#e2e8f0' }} />}
+        <View style={{ flex: twoColumns ? 1 : undefined, gap: 12 }}>
+          <SectionHeading icon="arrow-down-circle-outline" title="Destinatario" />
+          <Field label="Nombre y apellido" value={form.destinatario} onChangeText={value => update('destinatario', value)} />
+          <Field label="Domicilio" value={form.domicilio} onChangeText={value => update('domicilio', value)} />
+          <Field label="Teléfono" keyboardType="phone-pad" value={form.destinatarioTelefono} onChangeText={value => update('destinatarioTelefono', value)} />
+        </View>
       </View>
     );
     if (step === 1) return (
-      <View style={{ gap: 12 }}>
-        <Text style={styles.sectionTitle}>Destinatario</Text>
-        <Field label="Nombre y apellido" value={form.destinatario} onChangeText={value => update('destinatario', value)} />
-        <Field label="Domicilio" value={form.domicilio} onChangeText={value => update('domicilio', value)} />
-        <Field label="Teléfono" keyboardType="phone-pad" value={form.destinatarioTelefono} onChangeText={value => update('destinatarioTelefono', value)} />
-      </View>
-    );
-    if (step === 2) return (
       <View style={{ gap: 12 }}>
         <Text style={styles.sectionTitle}>Contenido y observaciones</Text>
         <Field label="Dice contener" value={form.diceContener} onChangeText={value => update('diceContener', value)} />
@@ -147,7 +228,7 @@ const EncomiendaForm = ({
         <Field label="Observaciones" multiline value={form.observaciones} onChangeText={value => update('observaciones', value)} placeholder="Detalles adicionales..." />
       </View>
     );
-    if (step === 3) return (
+    if (step === 2) return (
       <View style={{ gap: 12 }}>
         <Text style={styles.sectionTitle}>Detalles de pago</Text>
         <SelectField label="Pago en" value={form.pagoEn} options={Object.values(PagoEn).map(value => ({ label: value, value }))} onChange={value => setForm(current => ({ ...current, pagoEn: value as PagoEn, abonoEn: value === PagoEn.Destino ? AbonoEn.Efectivo : current.abonoEn }))} />
@@ -161,9 +242,9 @@ const EncomiendaForm = ({
         <Text style={styles.sectionTitle}>Firma de entrega (remitente)</Text>
         {firmaEntrega && (
           <View style={{ gap: 8 }}>
-            <Image source={{ uri: firmaEntrega.dataUrl }} style={{ width: '100%', height: 130, resizeMode: 'contain', backgroundColor: '#fff', borderRadius: 8 }} />
+            <SavedSignature encomiendaId={encomienda?.id} firma={firmaEntrega} />
             <Text style={styles.muted}>Firmado por: {firmaEntrega.aclaracion}</Text>
-            <Button title="Firmar de nuevo" variant="secondary" onPress={() => { setFirmaEntrega(undefined); signatureRef.current?.clear(); }} />
+            <Button title="Firmar de nuevo" icon="create-outline" variant="secondary" onPress={() => { setFirmaEntrega(undefined); signatureRef.current?.clear(); }} />
           </View>
         )}
         {!firmaEntrega && <SignaturePad ref={signatureRef} />}
@@ -174,21 +255,16 @@ const EncomiendaForm = ({
 
   const footer = (
     <View style={{ flexDirection: 'row', gap: 10 }}>
-      <Button title="Anterior" variant="secondary" disabled={step === 0 || saving} onPress={() => setStep(current => Math.max(0, current - 1))} style={{ flex: 1 }} />
+      <Button title="Anterior" icon="chevron-back" variant="secondary" disabled={step === 0 || saving} onPress={() => setStep(current => Math.max(0, current - 1))} style={{ flex: 1 }} />
       {step < STEPS.length - 1
-        ? <Button title="Siguiente" onPress={() => setStep(current => Math.min(STEPS.length - 1, current + 1))} style={{ flex: 1 }} />
-        : <Button title="Guardar encomienda" loading={saving} onPress={save} style={{ flex: 1 }} />}
+        ? <Button title="Siguiente" icon="chevron-forward" iconRight onPress={() => setStep(current => Math.min(STEPS.length - 1, current + 1))} style={{ flex: 1 }} />
+        : <Button title="Guardar encomienda" icon="checkmark-circle-outline" loading={saving} onPress={save} style={{ flex: 1 }} />}
     </View>
   );
 
   return (
     <AppModal visible={isOpen} onClose={onClose} title={encomienda ? 'Editar encomienda' : 'Nueva encomienda'} footer={footer}>
-      <View style={{ gap: 8 }}>
-        <Text style={[styles.muted, { textAlign: 'center', color: '#92400e', fontWeight: '700' }]}>Paso {step + 1} de {STEPS.length}: {STEPS[step]}</Text>
-        <View style={{ height: 6, borderRadius: 6, backgroundColor: '#e5e7eb', overflow: 'hidden' }}>
-          <View style={{ width: `${((step + 1) / STEPS.length) * 100}%`, height: 6, backgroundColor: colors.primary }} />
-        </View>
-      </View>
+      <Stepper step={step} onSelect={setStep} />
       {renderStep()}
     </AppModal>
   );
