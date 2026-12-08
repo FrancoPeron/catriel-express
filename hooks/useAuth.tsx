@@ -10,6 +10,7 @@ import { UserProfile } from '../types';
 import { handleUserProfileCreation, isAdminEmail } from '../services/userService';
 import { signInWithGoogle } from '../services/googleSignIn';
 import { showAlert } from '../components/native';
+import { copiarAlEmuladorSiSePidio } from '../services/copiarAlEmulador';
 
 const USER_PROFILE_KEY = 'catriel-express-user-profile';
 interface AuthContextType {
@@ -44,6 +45,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => onAuthStateChanged(auth, async firebaseUser => {
     setUser(firebaseUser);
+    if (firebaseUser) void copiarAlEmuladorSiSePidio(firebaseUser);
     if (!firebaseUser) {
       await cacheProfile(null);
       setLoading(false);
