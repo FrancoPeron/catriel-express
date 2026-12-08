@@ -1,12 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { Text } from '../components/Typography';
-import DateInput from '../components/DateInput';
-import { ResumenCobros, getEncomiendasByDateRange, getResumenCobros, summarizeCobros } from '../services/encomiendaService';
-import { exportToExcel } from '../services/excelService';
-import { Button, Icon, IconName, LoadingView, colors, showAlert, styles } from '../components/native';
+import ExportPanel from '../components/ExportPanel';
+import { ResumenCobros, getResumenCobros, summarizeCobros } from '../services/encomiendaService';
+import { Button, Icon, IconName, LoadingView, colors, styles } from '../components/native';
 
-const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const money = (value: number) => `$${value.toLocaleString('es-AR')}`;
 
 type Summary = ResumenCobros;
@@ -31,8 +29,6 @@ const EstadisticasPage = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState(false);
-  const [startDate, setStartDate] = useState<Date | null>(null);
-  const [endDate, setEndDate] = useState<Date | null>(null);
 
   const loadEncomiendas = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true);
@@ -61,59 +57,6 @@ const EstadisticasPage = () => {
   useEffect(() => { void loadEncomiendas(); }, [loadEncomiendas]);
 
 
-  const exportSummary = async () => {
-    if (startDate && endDate && startDate > endDate) {
-      showAlert('Rango de fechas inválido', 'La fecha inicial debe ser anterior o igual a la fecha final.');
-      return;
-    }
-    const now = new Date();
-    let start: Date;
-    let end: Date;
-    let fileName: string;
-    if (!startDate || !endDate) {
-      const previousMonth = new Date(now.getFullYear(), now.getMonth(), 0);
-      start = new Date(previousMonth.getFullYear(), previousMonth.getMonth(), 1);
-      end = new Date(previousMonth.getFullYear(), previousMonth.getMonth() + 1, 0, 23, 59, 59, 999);
-      const monthName = start.toLocaleString('es-AR', { month: 'long' });
-      fileName = `Resumen_${monthName}_${start.getFullYear()}.xlsx`;
-    } else {
-      start = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
-      end = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate(), 23, 59, 59, 999);
-      fileName = `Resumen_${dateKey(start)}_a_${dateKey(end)}.xlsx`;
-    }
-
-    let rows;
-    try {
-      const items = await getEncomiendasByDateRange(start, end);
-      rows = items.map(item => ({
-        'N°': item.numeroComprobante,
-        'Fecha': item.fechaCreacion.toDate().toLocaleDateString('es-AR'),
-        'Remitente': item.remitente,
-        'Destinatario': item.destinatario,
-        'Observaciones': item.observaciones,
-        'Estado': item.estado,
-        'Precio': item.precio,
-        'Abono En': item.abonoEn,
-        'Pago En': item.pagoEn,
-        'Recibió': item.recibioUsuario,
-        'Entregó': item.entregoUsuario || '',
-      }));
-    } catch (error) {
-      console.error('Error al consultar encomiendas para exportar:', error);
-      showAlert('Error', 'No se pudieron consultar las encomiendas del período seleccionado.');
-      return;
-    }
-    if (!rows.length) {
-      showAlert('Sin resultados', 'No se encontraron encomiendas en el rango de fechas seleccionado.');
-      return;
-    }
-    try {
-      await exportToExcel(rows, fileName);
-    } catch (error) {
-      console.error('Error al exportar Excel:', error);
-      showAlert('Error', 'No se pudo generar o compartir el archivo Excel.');
-    }
-  };
 
   if (loading) return <LoadingView message="Cargando estadísticas..." />;
 
@@ -145,13 +88,7 @@ const EstadisticasPage = () => {
         <SummaryGrid title="Rendimiento de hoy" summary={todaySummary} />
         <SummaryGrid title="Rendimiento del mes" summary={monthSummary} />
 
-        <View style={[styles.card, { gap: 12 }]}>
-          <Text style={styles.sectionTitle}>Exportar resumen por fecha</Text>
-          <DateInput label="Desde" value={startDate} onChange={setStartDate} maximumDate={new Date()} />
-          <DateInput label="Hasta" value={endDate} onChange={setEndDate} maximumDate={new Date()} />
-          <Button title="Generar y compartir Excel" icon="download-outline" onPress={() => void exportSummary()} />
-          <Text style={styles.muted}>Si no se seleccionan ambas fechas, se exportará el último mes completo.</Text>
-        </View>
+        <ExportPanel />
 
       </ScrollView>
     </View>
