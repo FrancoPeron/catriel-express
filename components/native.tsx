@@ -38,7 +38,7 @@ export const colors = {
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, paddingBottom: 110, gap: 16 },
+  content: { padding: 16, paddingBottom: 130, gap: 16 },
   card: { backgroundColor: colors.surface, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: '#e5e7eb' },
   title: { color: colors.text, fontSize: 24, fontWeight: '800' },
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
@@ -185,28 +185,31 @@ const FieldControl = ({
 
 export type ChipOption = { label: string; value: string; icon?: IconName };
 
-/** Grupo de chips de selección única. Con `scroll` las opciones se deslizan de costado (útil para listas largas). */
+/** Grupo de chips de selección única. Con `scroll` las opciones se deslizan de costado (útil para listas largas).
+ *  Con `deselectable`, tocar el chip elegido lo desmarca (el valor vuelve a '') y no hace falta una opción "Todos". */
 export const ChipGroup = ({
   label,
   value,
   options,
   onChange,
   scroll = false,
+  deselectable = false,
 }: {
   label: string;
   value: string;
   options: ChipOption[];
   onChange: (value: string) => void;
   scroll?: boolean;
+  deselectable?: boolean;
 }) => {
   const chips = options.map(option => {
     const selected = option.value === value;
     return (
       <Pressable
         key={option.value || 'all'}
-        onPress={() => onChange(option.value)}
-        accessibilityRole="radio"
-        accessibilityState={{ selected }}
+        onPress={() => onChange(deselectable && selected ? '' : option.value)}
+        accessibilityRole={deselectable ? 'checkbox' : 'radio'}
+        accessibilityState={deselectable ? { checked: selected } : { selected }}
         accessibilityLabel={`${label}: ${option.label}`}
         style={state => [
           chipStyles.chip,

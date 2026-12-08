@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { money } from '../utils/format';
 import { Text } from './Typography';
 import { Encomienda, EstadoEnvio, AbonoEn, Firma, PagoEn } from '../types';
 import { deleteEncomienda, updateEncomienda, updateEncomiendaFirma, updateEncomiendaStatus } from '../services/encomiendaService';
@@ -17,10 +18,30 @@ type Props = {
   onUpdateSuccess: () => void;
   // true justo después de deslizar entre pestañas: ese toque no abre la tarjeta.
   ignorePress?: () => boolean;
+  // Separa las tarjetas con una línea y el nombre del mes cuando cambia el mes de la fecha.
+  monthSeparators?: boolean;
+  // Íconos de los filtros activos: se muestran al lado del estado en cada tarjeta.
+  filterIcons?: { icon: IconName; label: string }[];
 };
 
 const dateText = (encomienda: Encomienda) => encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR');
-const money = (value: number | undefined) => `$${(value || 0).toLocaleString('es-AR')}`;
+const monthOf = (encomienda: Encomienda) => {
+  const date = encomienda.fechaCreacion?.toDate?.();
+  return date ? `${date.getFullYear()}-${date.getMonth()}` : '';
+};
+const monthLabel = (encomienda: Encomienda) => {
+  const text = encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }).replace(' de ', ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+const MonthSeparator = ({ label }: { label: string }) => (
+  <View style={listStyles.monthSeparator} accessibilityRole="header">
+    <View style={listStyles.monthLine} />
+    <Text style={listStyles.monthText}>{label}</Text>
+    <View style={listStyles.monthLine} />
+  </View>
+);
+
 
 const DetailField = ({ label, value, icon }: { label: string; value?: string | number; icon: IconName }) => (
   <View style={detailStyles.field}>
@@ -51,7 +72,7 @@ const DetailGrid = ({ columns, children }: { columns: number; children: React.Re
   );
 };
 
-const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess, ignorePress }: Props) => {
+const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess, ignorePress, monthSeparators = false, filterIcons }: Props) => {
   const { user, isAdmin } = useAuth();
   const { width } = useWindowDimensions();
   const isPhone = width < 600;
@@ -353,37 +374,51 @@ const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess,
           <Text style={styles.muted}>Probá cambiar la búsqueda o los filtros.</Text>
         </View>
       )}
-      {encomiendas.map(item => {
+      {encomiendas.map((item, index) => {
         const badge = statusStyle(item.estado);
+        // El primer mes solo se rotula si la lista tiene más de un mes; después, cada vez que cambia.
+        const month = monthOf(item);
+        const showMonth = monthSeparators && !!month && (index === 0
+          ? encomiendas.some(other => monthOf(other) && monthOf(other) !== month)
+          : monthOf(encomiendas[index - 1]) !== month);
         return (
-          <Pressable key={item.id} onPress={() => { if (!ignorePress?.()) setSelected(item); }} style={state => [listStyles.card, (state as { hovered?: boolean }).hovered && listStyles.hovered, state.pressed && listStyles.pressed]}>
+          <React.Fragment key={item.id}>
+          {showMonth && <MonthSeparator label={monthLabel(item)} />}
+          <Pressable onPress={() => { if (!ignorePress?.()) setSelected(item); }} style={state => [listStyles.card, (state as { hovered?: boolean }).hovered && listStyles.hovered, state.pressed && listStyles.pressed]}>
             {/* 1. Identificación: número y fecha a la izquierda, estado en la esquina derecha. */}
             <View style={listStyles.cardTop}>
               <View style={listStyles.cardTopLeft}>
-                <Text style={listStyles.cardNumber}>N° {item.numeroComprobante > 0 ? item.numeroComprobante : 'Pendiente'}</Text>
+                <Text style={listStyles.cardNumber} numberOfLines={1}>N° {item.numeroComprobante > 0 ? item.numeroComprobante : 'Pendiente'}</Text>
                 <View style={listStyles.cardDivider} />
                 <View style={listStyles.cardMeta}>
                   <Icon name="calendar-outline" size={15} color={colors.muted} />
-                  <Text style={listStyles.cardDate}>{dateText(item)}</Text>
+                  <Text style={listStyles.cardDate} numberOfLines={1}>{dateText(item)}</Text>
                 </View>
               </View>
-              <View style={[listStyles.statusBadge, listStyles.cardBadge, { backgroundColor: badge.backgroundColor }]}>
-                <Icon name={badge.icon} size={14} color={badge.color} />
-                <Text style={{ color: badge.color, fontSize: 13, fontWeight: '600' }}>{item.estado}</Text>
+              <View style={listStyles.cardTopRight}>
+                {filterIcons?.map(filter => (
+                  <View key={filter.label} style={listStyles.filterIcon} accessibilityLabel={filter.label}>
+                    <Icon name={filter.icon} size={13} color={colors.primaryDark} />
+                  </View>
+                ))}
+                <View style={[listStyles.statusBadge, listStyles.cardBadge, { backgroundColor: badge.backgroundColor }]}>
+                  <Icon name={badge.icon} size={14} color={badge.color} />
+                  <Text style={{ color: badge.color, fontSize: 13, fontWeight: '600' }}>{item.estado}</Text>
+                </View>
               </View>
             </View>
             {/* 2. Recorrido: quién envía y a quién va, cada uno con su localidad. */}
             <View style={listStyles.route}>
               <View style={listStyles.routeParty}>
                 <Text style={listStyles.routeLabel}>De</Text>
-                <Text style={listStyles.routeName} numberOfLines={1}>{item.remitente || 'Sin remitente'}</Text>
-                {!!item.remitenteDomicilio && <Text style={listStyles.routePlace} numberOfLines={1}>{item.remitenteDomicilio}</Text>}
+                <Text style={listStyles.routeName} numberOfLines={3}>{item.remitente || 'Sin remitente'}</Text>
+                {!!item.remitenteDomicilio && <Text style={listStyles.routePlace} numberOfLines={3}>{item.remitenteDomicilio}</Text>}
               </View>
-              <Icon name="arrow-forward" size={18} color="#94a3b8" />
+              <View style={listStyles.routeArrow}><Icon name="arrow-forward" size={18} color="#94a3b8" /></View>
               <View style={listStyles.routeParty}>
                 <Text style={listStyles.routeLabel}>Para</Text>
-                <Text style={listStyles.routeName} numberOfLines={1}>{item.destinatario || 'Sin destinatario'}</Text>
-                {!!item.domicilio && <Text style={listStyles.routePlace} numberOfLines={1}>{item.domicilio}</Text>}
+                <Text style={listStyles.routeName} numberOfLines={3}>{item.destinatario || 'Sin destinatario'}</Text>
+                {!!item.domicilio && <Text style={listStyles.routePlace} numberOfLines={3}>{item.domicilio}</Text>}
               </View>
             </View>
             {/* 3. Observaciones, solo si hay: resaltadas en gris oscuro porque suelen ser indicaciones para la entrega. */}
@@ -403,6 +438,7 @@ const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess,
               </View>
             )}
           </Pressable>
+          </React.Fragment>
         );
       })}
 
@@ -450,6 +486,9 @@ const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess,
 const listStyles = StyleSheet.create({
   list: { gap: 10 },
   phoneList: { gap: 16 },
+  monthSeparator: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  monthLine: { flex: 1, height: 1, backgroundColor: '#d5dce5' },
+  monthText: { color: colors.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
   card: { padding: 16, gap: 12, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: '#dbe1e8', shadowColor: '#0f172a', shadowOpacity: 0.035, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, ...Platform.select({ web: { transitionProperty: 'transform, box-shadow', transitionDuration: '150ms' } as object, default: {} }) },
   // En la web la tarjeta se eleva un poco al pasar el mouse, para mostrar que se puede abrir.
   hovered: Platform.select({
@@ -458,13 +497,18 @@ const listStyles = StyleSheet.create({
   }),
   pressed: { backgroundColor: '#f8fafc', transform: [{ translateY: 0 }] },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  cardTopRight: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
+  filterIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryLight },
   cardTopLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
   // Amarillo de la marca, un tono más oscuro para que se lea bien sobre blanco.
-  cardNumber: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  // El número nunca se parte en dos renglones; si falta lugar, cede la fecha.
+  cardNumber: { color: colors.text, fontSize: 16, fontWeight: '700', flexShrink: 0 },
   cardBadge: { minHeight: 28, paddingHorizontal: 10 },
-  cardMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  cardMeta: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
   cardDate: { color: colors.muted, fontSize: 13 },
-  route: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, backgroundColor: '#f8fafc' },
+  // Nombre y domicilio bajan hasta 3 renglones; las dos columnas quedan alineadas arriba.
+  route: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, backgroundColor: '#f8fafc' },
+  routeArrow: { paddingTop: 15 },
   routeParty: { flex: 1, minWidth: 0, gap: 1 },
   routeLabel: { color: colors.muted, fontSize: 11, fontWeight: '600', letterSpacing: 0.4, textTransform: 'uppercase' },
   routeName: { color: '#172033', fontSize: 15, fontWeight: '700' },

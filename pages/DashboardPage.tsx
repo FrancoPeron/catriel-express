@@ -5,9 +5,10 @@ import { Encomienda, EstadoEnvio, AbonoEn, PagoEn } from '../types';
 import EncomiendaList from '../components/EncomiendaList';
 import EncomiendaForm from '../components/EncomiendaForm';
 import { deliveredMonthOf, deliveryDate, fetchEncomiendasByEstado, getEncomiendaByNumero, getEntregadosByMonth, getOfflineQueue, searchEncomiendasByNombre, subscribeEncomiendasByEstado } from '../services/encomiendaService';
-import { Button, ChipGroup, Icon, IconName, SelectField, colors, showAlert, styles } from '../components/native';
+import { Button, ChipGroup, Icon, IconName, colors, showAlert, styles } from '../components/native';
 import MonthPicker from '../components/MonthPicker';
 import { encomiendaSearchTexts, matchesWords, searchWords } from '../utils/textSearch';
+import BrandIcon from '../public/logo-icon-pwa.svg';
 
 const ITEMS_PER_PAGE = 25;
 // En camino tiene miles de encomiendas: se traen de a 50 (las más nuevas) y se suman más al llegar a la última página.
@@ -23,17 +24,33 @@ type TabPageProps = {
   onChanged: () => void;
   onPage: (page: number) => void;
   onHeight: (height: number) => void;
-  width: number;
+  width?: number;
   ignorePress: () => boolean;
+  monthSeparators?: boolean;
+  filterIcons?: { icon: IconName; label: string }[];
 };
 
+const PageArrow = ({ icon, label, disabled, onPress }: { icon: IconName; label: string; disabled: boolean; onPress: () => void }) => (
+  <Pressable
+    onPress={onPress}
+    disabled={disabled}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    accessibilityState={{ disabled }}
+    hitSlop={6}
+    style={({ pressed }) => [dashboardStyles.pagerButton, disabled && dashboardStyles.pagerButtonDisabled, pressed && { transform: [{ scale: 0.92 }] }]}
+  >
+    <Icon name={icon} size={20} color={disabled ? '#cbd5e1' : colors.primaryDark} />
+  </Pressable>
+);
+
 // Una pestaña del carrusel. Está memorizada: al deslizar o cambiar de pestaña no se vuelve a armar.
-const TabPage = React.memo(({ items, page, pending, hidden, header, onEdit, onChanged, onPage, onHeight, width, ignorePress }: TabPageProps) => {
+const TabPage = React.memo(({ items, page, pending, hidden, header, onEdit, onChanged, onPage, onHeight, width, ignorePress, monthSeparators, filterIcons }: TabPageProps) => {
   const pageCount = Math.ceil(items.length / ITEMS_PER_PAGE);
   const current = Math.min(page, Math.max(pageCount, 1));
   const visible = useMemo(() => items.slice((current - 1) * ITEMS_PER_PAGE, current * ITEMS_PER_PAGE), [items, current]);
   return (
-    <View style={[dashboardStyles.page, { width }]} onLayout={(event: LayoutChangeEvent) => onHeight(event.nativeEvent.layout.height)}>
+    <View style={[dashboardStyles.page, width !== undefined && { width }]} onLayout={(event: LayoutChangeEvent) => onHeight(event.nativeEvent.layout.height)}>
       {header}
       {pending
         ? (
@@ -47,12 +64,17 @@ const TabPage = React.memo(({ items, page, pending, hidden, header, onEdit, onCh
             ))}
           </View>
         )
-        : hidden ? null : <EncomiendaList encomiendas={visible} onEdit={onEdit} onDeleteSuccess={onChanged} onUpdateSuccess={onChanged} ignorePress={ignorePress} />}
+        : hidden ? null : <EncomiendaList encomiendas={visible} onEdit={onEdit} onDeleteSuccess={onChanged} onUpdateSuccess={onChanged} ignorePress={ignorePress} monthSeparators={monthSeparators} filterIcons={filterIcons} />}
       {!pending && pageCount > 1 && (
+        // Una sola cápsula: ‹  Página 2 de 83  ›. Entra en una fila aun en el celular más angosto.
         <View style={dashboardStyles.pagination}>
-          <Button title="Anterior" icon="chevron-back" compact variant="secondary" disabled={current <= 1} onPress={() => onPage(Math.max(1, current - 1))} />
-          <Text style={styles.muted}>Página {current} de {pageCount}</Text>
-          <Button title="Siguiente" icon="chevron-forward" iconRight compact variant="secondary" disabled={current >= pageCount} onPress={() => onPage(Math.min(pageCount, current + 1))} />
+          <View style={dashboardStyles.pager}>
+            <PageArrow icon="chevron-back" label="Página anterior" disabled={current <= 1} onPress={() => onPage(Math.max(1, current - 1))} />
+            <Text style={dashboardStyles.pagerText}>
+              Página <Text style={dashboardStyles.pagerCurrent}>{current}</Text> de {pageCount}
+            </Text>
+            <PageArrow icon="chevron-forward" label="Página siguiente" disabled={current >= pageCount} onPress={() => onPage(Math.min(pageCount, current + 1))} />
+          </View>
         </View>
       )}
     </View>
@@ -78,7 +100,6 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
   const [filterEstado, setFilterEstado] = useState<EstadoEnvio>(EstadoEnvio.EnCamino);
   const [filterAbono, setFilterAbono] = useState('');
   const [filterPagoEn, setFilterPagoEn] = useState('');
-  const [filterUser, setFilterUser] = useState('');
   // Mes de entrega que se ve en "Entregados".
   const [deliveredMonth, setDeliveredMonth] = useState(currentMonth);
   const [filtersVisible, setFiltersVisible] = useState(false);
@@ -202,7 +223,7 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
   // Todo lo que llegó del servidor, con los cambios offline aplicados encima.
   const encomiendas = useMemo(() => {
     const byId = new Map<string, Encomienda>();
-    for (const item of [...remoteMatches, ...(enCamino ?? []), ...(enEntrega ?? []), ...(delivered[deliveredMonth] ?? [])]) {
+    for (const item of [...remoteMatches, ...(enCamino ?? []), ...(enEntrega ?? []), ...Object.values(delivered).flat()]) {
       if (item.id) byId.set(item.id, item);
     }
     const created: Encomienda[] = [];
@@ -217,16 +238,7 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
       }
     }
     return [...created, ...byId.values()];
-  }, [remoteMatches, enCamino, enEntrega, delivered, deliveredMonth, queue]);
-
-  const users = useMemo(() => {
-    const unique = new Set<string>();
-    encomiendas.forEach(item => {
-      if (item.recibioUsuario) unique.add(item.recibioUsuario);
-      if (item.entregoUsuario) unique.add(item.entregoUsuario);
-    });
-    return Array.from(unique).sort();
-  }, [encomiendas]);
+  }, [remoteMatches, enCamino, enEntrega, delivered, queue]);
 
   const matchesTab = (item: Encomienda, tab: EstadoEnvio) => {
     if (tab === EstadoEnvio.EnCamino) return item.estado === tab || item.estado === EstadoEnvio.Sincronizando;
@@ -244,9 +256,8 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
     return encomiendas
       .filter(item => !words.length || matchesWords(searchIndex.get(item) ?? [], words))
       .filter(item => !filterAbono || item.abonoEn === filterAbono)
-      .filter(item => !filterPagoEn || item.pagoEn === filterPagoEn)
-      .filter(item => !filterUser || item.recibioUsuario === filterUser || item.entregoUsuario === filterUser);
-  }, [encomiendas, searchIndex, deferredSearch, filterAbono, filterPagoEn, filterUser]);
+      .filter(item => !filterPagoEn || item.pagoEn === filterPagoEn);
+  }, [encomiendas, searchIndex, deferredSearch, filterAbono, filterPagoEn]);
 
   // Las tres pestañas a la vez, cada una ordenada a su manera. No dependen de la pestaña elegida,
   // así cambiar de pestaña no recalcula ni vuelve a armar ninguna lista.
@@ -273,10 +284,29 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
     if (currentPage >= enCaminoPages) setEnCaminoLimit(limit => limit + EN_CAMINO_BATCH);
   }, [filterEstado, searchTerm, enCaminoHasMore, currentPage, enCaminoPages]);
 
+  // Búsqueda general: mientras hay texto, las pestañas se desactivan y se ve una sola lista
+  // con todos los estados mezclados, la más reciente primero.
+  const isSearching = deferredSearch.trim().length > 0;
+  const searchResults = useMemo(() => {
+    if (!isSearching) return [];
+    const time = (item: Encomienda) => item.fechaCreacion?.toDate?.().getTime() ?? Date.now();
+    return [...searched].sort((a, b) => {
+      if (a.isOffline !== b.isOffline) return a.isOffline ? -1 : 1;
+      return time(b) - time(a) || (b.numeroComprobante || 0) - (a.numeroComprobante || 0);
+    });
+  }, [searched, isSearching]);
+  // Al empezar a buscar se aseguran los datos de todos los estados (En entrega y las entregadas del mes actual).
+  useEffect(() => {
+    if (!isSearching) return;
+    startEntregaRef.current();
+    void loadDelivered(currentMonth);
+  }, [isSearching, currentMonth, loadDelivered]);
+  const searchPending = enCamino === null || enEntrega === null || !delivered[currentMonth];
+
   // Si se escribe solo un número y no está en la pestaña actual, se pregunta al servidor por ese número
   // (una lectura, después de dejar de escribir). Así se encuentra cualquier encomienda, aunque sea vieja o de otro estado.
   const searchedNumber = /^\d+$/.test(searchTerm.trim()) ? Number(searchTerm.trim()) : null;
-  const numberInTab = searchedNumber !== null && filtered.some(item => item.numeroComprobante === searchedNumber);
+  const numberInTab = searchedNumber !== null && (isSearching ? searchResults : filtered).some(item => item.numeroComprobante === searchedNumber);
   useEffect(() => {
     if (searchedNumber === null || numberInTab) {
       setRemote(null);
@@ -319,12 +349,16 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
     { value: EstadoEnvio.Entregado, label: 'Entregados', icon: 'checkmark-circle-outline' },
   ];
 
-  const activeFilters = [filterAbono, filterPagoEn, filterUser].filter(Boolean).length;
-  const clearFilters = () => {
-    setFilterAbono('');
-    setFilterPagoEn('');
-    setFilterUser('');
-  };
+  const activeFilters = [filterAbono, filterPagoEn].filter(Boolean).length;
+  // El ícono de cada filtro activo se repite en las tarjetas, al lado del estado.
+  const filterIcons = useMemo(() => {
+    const icons: { icon: IconName; label: string }[] = [];
+    const abonoIcons: Record<string, IconName> = { [AbonoEn.Efectivo]: 'cash-outline', [AbonoEn.Transferencia]: 'swap-horizontal-outline', [AbonoEn.CuentaCorriente]: 'card-outline' };
+    const pagoIcons: Record<string, IconName> = { [PagoEn.Origen]: 'arrow-up-circle-outline', [PagoEn.Destino]: 'arrow-down-circle-outline' };
+    if (filterAbono && abonoIcons[filterAbono]) icons.push({ icon: abonoIcons[filterAbono], label: `Abono: ${filterAbono}` });
+    if (filterPagoEn && pagoIcons[filterPagoEn]) icons.push({ icon: pagoIcons[filterPagoEn], label: `Pago en: ${filterPagoEn}` });
+    return icons.length ? icons : undefined;
+  }, [filterAbono, filterPagoEn]);
 
   // Carrusel: las tres listas están armadas una al lado de la otra (no se rearman al cambiar de pestaña)
   // y se corren con una animación nativa. La posición sale siempre de la pestaña elegida: no puede quedar desfasada.
@@ -371,11 +405,22 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
     <MonthPicker label="Entregadas en" value={deliveredMonth} onChange={value => setDeliveredMonth(value || currentMonth)} min={FIRST_MONTH} max={currentMonth} />
   ), [deliveredMonth, currentMonth]);
 
+  const noopHeight = useCallback(() => undefined, []);
+  const neverIgnore = useCallback(() => false, []);
+
   const reloadRef = useRef(reloadData);
   reloadRef.current = reloadData;
   const onChanged = useCallback(() => { void reloadRef.current(); }, []);
 
-  useEffect(() => setCurrentPage(1), [searchTerm, filterEstado, filterAbono, filterPagoEn, filterUser, deliveredMonth]);
+  // Al cambiar de pestaña o de página, la lista vuelve arriba (si no, se queda a mitad de la anterior).
+  const firstScroll = useRef(true);
+  useEffect(() => {
+    if (firstScroll.current) { firstScroll.current = false; return; }
+    // Sin animación: la lista cambia de alto al mismo tiempo y cortaría un desplazamiento suave a mitad de camino.
+    listRef.current?.scrollTo({ y: 0, animated: false });
+  }, [filterEstado, currentPage]);
+
+  useEffect(() => setCurrentPage(1), [deferredSearch, filterEstado, filterAbono, filterPagoEn, deliveredMonth]);
 
   const openNewForm = () => {
     setSelectedEncomienda(null);
@@ -413,84 +458,99 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
       >
         <View style={[dashboardStyles.panel, isPhone && dashboardStyles.phonePanel]}>
-          <View style={dashboardStyles.searchRow}>
-            <View style={dashboardStyles.searchWrap}>
-            <View style={dashboardStyles.searchIcon} pointerEvents="none">
-              <Icon name="search-outline" size={19} color={colors.muted} />
-            </View>
-            <TextInput
-              ref={searchInputRef}
-              placeholder="Buscar por N°, nombre, dirección..."
-              placeholderTextColor={colors.placeholder}
-              value={searchTerm}
-              onChangeText={setSearchTerm}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => setSearchFocused(false)}
-              style={[styles.field, dashboardStyles.searchField, searchFocused && dashboardStyles.focusedField]}
-              returnKeyType="search"
-              accessibilityLabel="Buscar encomiendas por número, nombre o dirección"
-            />
-            {!!searchTerm && (
-              <Pressable onPress={() => setSearchTerm('')} accessibilityRole="button" accessibilityLabel="Borrar búsqueda" style={dashboardStyles.clearSearch} hitSlop={6}>
-                <Icon name="close-circle" size={19} color={colors.muted} />
-              </Pressable>
-            )}
-            </View>
-            <View>
-              <Button
-                title={filtersVisible ? 'Ocultar filtros' : 'Filtros'}
-                icon={filtersVisible ? 'close-circle-outline' : 'options-outline'}
-                iconOnly={isPhone}
-                iconColor="#000000"
-                compact
-                variant={filtersVisible || activeFilters > 0 ? 'secondary' : 'outline'}
-                onPress={() => setFiltersVisible(value => !value)}
-              />
-              {activeFilters > 0 && (
-                <View style={dashboardStyles.filterBadge} pointerEvents="none">
-                  <Text style={dashboardStyles.filterBadgeText}>{activeFilters}</Text>
+          {/* Barra de búsqueda: logo, buscador y filtros agrupados en una tarjeta blanca. */}
+          <View style={[dashboardStyles.toolbar, isPhone && dashboardStyles.toolbarCard]}>
+            <View style={dashboardStyles.searchRow}>
+              {hasBottomNav && (
+                <View style={dashboardStyles.brandIcon} accessibilityRole="image" accessibilityLabel="Catriel Express">
+                  <BrandIcon width={34} height={32} />
                 </View>
               )}
+              <View style={dashboardStyles.searchWrap}>
+              <View style={dashboardStyles.searchIcon} pointerEvents="none">
+                <Icon name="search-outline" size={19} color={colors.muted} />
+              </View>
+              <TextInput
+                ref={searchInputRef}
+                placeholder="Buscar por N°, nombre, dirección..."
+                placeholderTextColor={colors.placeholder}
+                value={searchTerm}
+                onChangeText={setSearchTerm}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+                style={[styles.field, dashboardStyles.searchField, isPhone && dashboardStyles.searchFieldInCard, searchFocused && dashboardStyles.focusedField]}
+                returnKeyType="search"
+                accessibilityLabel="Buscar encomiendas por número, nombre o dirección"
+              />
+              {!!searchTerm && (
+                <Pressable onPress={() => setSearchTerm('')} accessibilityRole="button" accessibilityLabel="Borrar búsqueda" style={dashboardStyles.clearSearch} hitSlop={6}>
+                  <Icon name="close-circle" size={19} color={colors.muted} />
+                </Pressable>
+              )}
+              </View>
+              <View>
+                {isPhone ? (
+                  // En el celular: botón cuadrado del mismo tono que el buscador; se tiñe cuando hay filtros o el panel está abierto.
+                  <Pressable
+                    onPress={() => setFiltersVisible(value => !value)}
+                    accessibilityRole="button"
+                    accessibilityLabel={filtersVisible ? 'Ocultar filtros' : 'Mostrar filtros'}
+                    accessibilityState={{ expanded: filtersVisible }}
+                    style={({ pressed }) => [
+                      dashboardStyles.filterButton,
+                      (filtersVisible || activeFilters > 0) && dashboardStyles.filterButtonActive,
+                      pressed && { transform: [{ scale: 0.94 }] },
+                    ]}
+                  >
+                    <Icon name={filtersVisible ? 'close' : 'options-outline'} size={21} color={filtersVisible || activeFilters > 0 ? colors.primaryDark : colors.text} />
+                  </Pressable>
+                ) : (
+                  <Button
+                    title={filtersVisible ? 'Ocultar filtros' : 'Filtros'}
+                    icon={filtersVisible ? 'close-circle-outline' : 'options-outline'}
+                    iconColor="#000000"
+                    compact
+                    variant={filtersVisible || activeFilters > 0 ? 'secondary' : 'outline'}
+                    onPress={() => setFiltersVisible(value => !value)}
+                  />
+                )}
+                {activeFilters > 0 && (
+                  <View style={dashboardStyles.filterBadge} pointerEvents="none">
+                    <Text style={dashboardStyles.filterBadgeText}>{activeFilters}</Text>
+                  </View>
+                )}
+              </View>
             </View>
-          </View>
-          {filtersVisible && (
-            <View style={dashboardStyles.filters}>
-              <View style={[dashboardStyles.filterPair, isPhone && { flexDirection: 'column' }]}>
-                <View style={{ flex: 1 }}>
-                  <ChipGroup label="Abono" value={filterAbono} onChange={setFilterAbono} options={[
-                    { label: 'Todos', value: '' },
-                    { label: AbonoEn.Efectivo, value: AbonoEn.Efectivo, icon: 'cash-outline' },
-                    { label: AbonoEn.Transferencia, value: AbonoEn.Transferencia, icon: 'swap-horizontal-outline' },
-                    { label: AbonoEn.CuentaCorriente, value: AbonoEn.CuentaCorriente, icon: 'card-outline' },
-                  ]} />
-                </View>
-                <View style={{ flex: isPhone ? undefined : 0.6 }}>
-                  <ChipGroup label="Pago en" value={filterPagoEn} onChange={setFilterPagoEn} options={[
-                    { label: 'Todos', value: '' },
-                    { label: PagoEn.Origen, value: PagoEn.Origen, icon: 'arrow-up-circle-outline' },
-                    { label: PagoEn.Destino, value: PagoEn.Destino, icon: 'arrow-down-circle-outline' },
-                  ]} />
+            {filtersVisible && (
+              <View style={[dashboardStyles.filters, isPhone && dashboardStyles.filtersInCard]}>
+                <View style={[dashboardStyles.filterPair, isPhone && { flexDirection: 'column' }]}>
+                  <View style={{ flex: 1 }}>
+                    <ChipGroup label="Abono" deselectable value={filterAbono} onChange={setFilterAbono} options={[
+                      { label: AbonoEn.Efectivo, value: AbonoEn.Efectivo, icon: 'cash-outline' },
+                      { label: AbonoEn.Transferencia, value: AbonoEn.Transferencia, icon: 'swap-horizontal-outline' },
+                      { label: AbonoEn.CuentaCorriente, value: AbonoEn.CuentaCorriente, icon: 'card-outline' },
+                    ]} />
+                  </View>
+                  <View style={{ flex: isPhone ? undefined : 0.6 }}>
+                    <ChipGroup label="Pago en" deselectable value={filterPagoEn} onChange={setFilterPagoEn} options={[
+                      { label: PagoEn.Origen, value: PagoEn.Origen, icon: 'arrow-up-circle-outline' },
+                      { label: PagoEn.Destino, value: PagoEn.Destino, icon: 'arrow-down-circle-outline' },
+                    ]} />
+                  </View>
                 </View>
               </View>
-              <SelectField label="Usuario" value={filterUser} onChange={setFilterUser} options={[{ label: 'Todos los usuarios', value: '' }, ...users.map(value => ({ label: value, value }))]} />
-              {activeFilters > 0 && (
-                <View style={dashboardStyles.filterFooter}>
-                  <Text style={styles.muted}>{activeFilters === 1 ? '1 filtro activo' : `${activeFilters} filtros activos`} · {filtered.length} resultados</Text>
-                  <Button title="Limpiar filtros" icon="refresh" compact variant="ghost" onPress={clearFilters} />
-                </View>
-              )}
-            </View>
-          )}
+            )}
+          </View>
 
-          <View style={dashboardStyles.tabs} accessibilityRole="tablist">
+          <View style={[dashboardStyles.tabs, isSearching && dashboardStyles.tabsDisabled]} accessibilityRole="tablist" pointerEvents={isSearching ? 'none' : 'auto'}>
             {tabs.map(tab => {
-              const active = tab.value === filterEstado;
+              const active = tab.value === filterEstado && !isSearching;
               return (
                 <Pressable
                   key={tab.value}
                   onPress={() => setFilterEstado(tab.value)}
                   accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
+                  accessibilityState={{ selected: active, disabled: isSearching }}
                   style={[dashboardStyles.tab, active && dashboardStyles.tabActive]}
                 >
                   <Icon name={tab.icon} size={17} color={active ? colors.text : colors.muted} />
@@ -499,6 +559,20 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
               );
             })}
           </View>
+
+          {isSearching && (
+            <View style={dashboardStyles.searchSummary}>
+              <Icon name="layers-outline" size={16} color={colors.muted} />
+              <Text style={dashboardStyles.remoteText}>
+                {searchPending && !searchResults.length
+                  ? 'Buscando en todos los estados...'
+                  : `${searchResults.length === 1 ? '1 resultado' : `${searchResults.length} resultados`} en todos los estados`}
+              </Text>
+              <Pressable onPress={() => setSearchTerm('')} accessibilityRole="button" hitSlop={8}>
+                <Text style={dashboardStyles.searchSummaryAction}>Limpiar</Text>
+              </Pressable>
+            </View>
+          )}
 
           {remote && (
             <View style={dashboardStyles.remote}>
@@ -523,9 +597,25 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
             </View>
           )}
 
+          {isSearching && (
+            <TabPage
+              items={searchResults}
+              page={currentPage}
+              pending={searchPending && !searchResults.length}
+              hidden={!!remote && !searchResults.length}
+              onEdit={openEditForm}
+              onChanged={onChanged}
+              onPage={setCurrentPage}
+              onHeight={noopHeight}
+              ignorePress={neverIgnore}
+              monthSeparators
+              filterIcons={filterIcons}
+            />
+          )}
+
           <View
-            onLayout={event => setPagerWidth(event.nativeEvent.layout.width)}
-            style={[dashboardStyles.pagerFrame, pageHeights[filterEstado] ? { height: pageHeights[filterEstado] } : undefined]}
+            onLayout={event => { const w = event.nativeEvent.layout.width; if (w > 0) setPagerWidth(w); }}
+            style={[dashboardStyles.pagerFrame, pageHeights[filterEstado] ? { height: pageHeights[filterEstado] } : undefined, isSearching && { display: 'none' }]}
             {...pagerPan.panHandlers}
           >
             {pagerWidth > 0 && (
@@ -544,6 +634,8 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
                     onPage={setCurrentPage}
                     onHeight={heightSetters[tab.value]}
                     ignorePress={ignorePress}
+                    monthSeparators={tab.value !== EstadoEnvio.Entregado}
+                    filterIcons={filterIcons}
                   />
                 ))}
               </Animated.View>
@@ -587,6 +679,9 @@ const dashboardStyles = StyleSheet.create({
   remote: { gap: 10 },
   remoteHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   remoteText: { flex: 1, color: colors.muted, fontSize: 14, fontWeight: '600' },
+  tabsDisabled: { opacity: 0.4 },
+  searchSummary: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  searchSummaryAction: { color: colors.primaryDark, fontSize: 14, fontWeight: '700' },
   tabs: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: 12, backgroundColor: '#e8edf3' },
   tab: { flex: 1, minHeight: 42, paddingHorizontal: 6, borderRadius: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   tabActive: { backgroundColor: colors.surface, shadowColor: '#0f172a', shadowOpacity: 0.1, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
@@ -596,6 +691,11 @@ const dashboardStyles = StyleSheet.create({
   panel: { padding: 24, borderRadius: 20, backgroundColor: colors.surface, gap: 14 },
   phonePanel: { padding: 0, borderRadius: 0, backgroundColor: 'transparent', gap: 14 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  toolbar: { gap: 14 },
+  toolbarCard: { padding: 10, gap: 12, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: '#eef2f6', elevation: 2, shadowColor: '#0f172a', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 2 } },
+  filtersInCard: { padding: 6, paddingTop: 12, borderRadius: 0, backgroundColor: 'transparent', borderWidth: 0, borderTopWidth: 1, borderColor: '#eef2f6' },
+  searchFieldInCard: { backgroundColor: '#f4f6f9', borderColor: 'transparent' },
+  brandIcon: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center' },
   searchWrap: { flex: 1, justifyContent: 'center' },
   searchIcon: { position: 'absolute', left: 14, zIndex: 1 },
   clearSearch: { position: 'absolute', right: 12, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
@@ -603,10 +703,17 @@ const dashboardStyles = StyleSheet.create({
   focusedField: { borderColor: colors.primaryDark },
   filters: { gap: 18, padding: 16, borderRadius: 14, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0' },
   filterPair: { flexDirection: 'row', gap: 18 },
-  filterFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingTop: 4, borderTopWidth: 1, borderTopColor: '#e2e8f0' },
+  filterButton: { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f4f6f9' },
+  filterButtonActive: { backgroundColor: colors.primaryLight },
   filterBadge: { position: 'absolute', top: -6, right: -6, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.surface },
   filterBadgeText: { color: colors.onPrimary, fontSize: 11, fontWeight: '700' },
-  pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, flexWrap: 'wrap', paddingTop: 8 },
+  pagination: { paddingTop: 6 },
+  // Ocupa todo el ancho, como las tarjetas: flechas en los extremos y la página al centro.
+  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, padding: 6, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: '#dbe1e8', elevation: 2, shadowColor: '#0f172a', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 2 } },
+  pagerButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryLight },
+  pagerButtonDisabled: { backgroundColor: '#f4f6f9' },
+  pagerText: { flex: 1, textAlign: 'center', color: colors.muted, fontSize: 14, fontWeight: '600' },
+  pagerCurrent: { color: colors.text, fontWeight: '800' },
   fab: { position: 'absolute', right: 22, bottom: 22, width: 60, height: 60, alignItems: 'center', justifyContent: 'center', borderRadius: 30, backgroundColor: colors.primary, elevation: 6, shadowColor: '#0f172a', shadowOpacity: 0.2, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   fabAboveSearch: { bottom: 96 },
   searchFab: { bottom: 22, width: 52, height: 52, borderRadius: 26, right: 26, backgroundColor: colors.surface, borderWidth: 1, borderColor: '#cbd5e1' },

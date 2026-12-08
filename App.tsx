@@ -150,9 +150,9 @@ const AppContent = () => {
 
   return (
     <SafeAreaView style={appStyles.safeArea} edges={compactHeader ? ['left', 'right'] : ['left', 'right', 'bottom']}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
+      <StatusBar barStyle="dark-content" backgroundColor={compactHeader ? colors.background : colors.surface} />
       {/* La franja del notch/barra de estado se pinta del mismo blanco que el encabezado. */}
-      <View style={{ height: insets.top, backgroundColor: colors.surface }} />
+      <View style={{ height: insets.top, backgroundColor: compactHeader ? colors.background : colors.surface }} />
       {!!emulatorHost && (
         <View style={appStyles.emulatorBanner}>
           <Icon name="flask-outline" size={16} color="#141414" />
@@ -165,11 +165,12 @@ const AppContent = () => {
           <Text style={appStyles.offlineText}>Sin conexión. Los cambios se guardarán y sincronizarán al reconectar.</Text>
         </View>
       )}
-      <View style={[appStyles.header, compactHeader && appStyles.headerCompact]}>
-        <Pressable onPress={() => openPage('dashboard')} accessibilityRole="button" accessibilityLabel="Ir a encomiendas" style={appStyles.brand}>
-          <BrandLogo width={132} height={48} />
-        </Pressable>
-        {!compactHeader && (
+      {/* En el celular no hay encabezado: la X del logo va al lado del buscador. */}
+      {!compactHeader && (
+        <View style={appStyles.header}>
+          <Pressable onPress={() => openPage('dashboard')} accessibilityRole="button" accessibilityLabel="Ir a encomiendas" style={appStyles.brand}>
+            <BrandLogo width={132} height={48} />
+          </Pressable>
           <View style={appStyles.navigation}>
             {visiblePages.map(page => (
               <Pressable key={page.key} onPress={() => openPage(page.key)} accessibilityRole="tab" accessibilityState={{ selected: currentPage === page.key }} style={[appStyles.tab, currentPage === page.key && appStyles.activeTab]}>
@@ -177,9 +178,6 @@ const AppContent = () => {
               </Pressable>
             ))}
           </View>
-        )}
-        {/* En el celular el perfil está en la barra inferior. */}
-        {!compactHeader && (
           <Pressable onPress={() => openPage('profile')} style={appStyles.profileButton} accessibilityRole="button" accessibilityLabel="Abrir perfil de usuario">
             <Avatar name={userProfile.displayName} photoURL={userProfile.photoURL} size={36} />
             <View style={appStyles.profileCopy}>
@@ -187,8 +185,8 @@ const AppContent = () => {
               <Text style={appStyles.profileRole}>{userProfile.role}</Text>
             </View>
           </Pressable>
-        )}
-      </View>
+        </View>
+      )}
       <View style={{ flex: 1, display: currentPage === 'dashboard' ? 'flex' : 'none' }}>
         <DashboardPage ref={dashboardRef} isSyncing={isSyncing} hasBottomNav={compactHeader} />
       </View>
@@ -214,7 +212,7 @@ const AppContent = () => {
         </View>
       )}
       {compactHeader && !keyboardOpen && (
-        <View style={[appStyles.bottomDock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <View style={[appStyles.bottomDock, { paddingBottom: Math.max(insets.bottom, 10) }]} pointerEvents="box-none">
         <View style={appStyles.bottomBar} accessibilityRole="tablist">
           {/* Casa de trazo fino (Feather), más minimalista que la de Ionicons. */}
           <BottomTab label="Inicio" active={currentPage === 'dashboard'} onPress={goHome}>
@@ -258,9 +256,9 @@ const appStyles = StyleSheet.create({
   tabText: { color: colors.muted, fontWeight: '600', fontSize: 14 },
   activeTabText: { color: colors.primaryDark },
   profileButton: { marginLeft: 'auto', maxWidth: 220, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 10, paddingLeft: 4, borderRadius: 24, backgroundColor: '#f1f5f9' },
-  headerCompact: { minHeight: 60, justifyContent: 'center' },
   // Barra inferior flotante: una cápsula blanca con sombra, separada de los bordes.
-  bottomDock: { paddingHorizontal: 14, paddingTop: 8, backgroundColor: colors.background },
+  // Flota encima del contenido, sin fondo propio: la lista se ve por detrás y no hay corte.
+  bottomDock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 14 },
   bottomBar: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 6, borderRadius: 26, backgroundColor: colors.surface, borderWidth: 1, borderColor: '#eef2f6', elevation: 10, shadowColor: '#0f172a', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
   bottomTab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
   bottomIndicator: { width: 58, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
