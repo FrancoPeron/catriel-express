@@ -103,4 +103,5 @@ export const buildWorkbook = (sheets: SheetSpec[]): XLSX.WorkBook => {
   return workbook;
 };
 
-export const safeFileName = (fileName: string) => fileName.replace(/[^A-Za-z0-9_.-]+/g, '_');
+// Deja espacios y acentos ("Catriel Express - Hospital - 2026-11.xlsx"); solo saca lo que no vale en un nombre de archivo.
+export const safeFileName = (fileName: string) => fileName.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();

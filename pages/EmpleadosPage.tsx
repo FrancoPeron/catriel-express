@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { Text } from '../components/Typography';
 import { Encomienda, UserProfile } from '../types';
 import { getEncomiendasByDateRange } from '../services/encomiendaService';
 import { getAllUsers, softDeleteUser, toggleUserBlockStatus, updateUserRole } from '../services/userService';
 import { useAuth } from '../hooks/useAuth';
-import { AppModal, Avatar, Button, Divider, Icon, IconName, LoadingView, colors, confirmAction, showAlert, styles } from '../components/native';
+import { AppModal, Avatar, Button, ChipGroup, Divider, Icon, IconName, LoadingView, colors, confirmAction, showAlert, styles } from '../components/native';
+import { exportEmpleadoMes } from '../components/ExportPanel';
 
 const money = (value: number) => `$${value.toLocaleString('es-AR')}`;
 
@@ -68,7 +69,51 @@ const PeriodSwitch = ({ period, onChange }: { period: Period; onChange: (period:
   );
 };
 
+// Últimos 12 meses para elegir de cuál bajar el Excel del empleado.
+const lastMonths = () => {
+  const now = new Date();
+  return Array.from({ length: 12 }, (_, index) => {
+    const month = new Date(now.getFullYear(), now.getMonth() - index, 1);
+    const label = month.toLocaleString('es-AR', { month: 'long', year: 'numeric' });
+    return { label: label.charAt(0).toUpperCase() + label.slice(1), value: `${month.getFullYear()}-${month.getMonth()}` };
+  });
+};
+
+const EmpleadoExcelModal = ({ empleado, onClose }: { empleado: string | null; onClose: () => void }) => {
+  const months = useMemo(lastMonths, []);
+  const [month, setMonth] = useState(months[0].value);
+  const [exporting, setExporting] = useState(false);
+  useEffect(() => { if (empleado) setMonth(months[0].value); }, [empleado, months]);
+
+  const download = async () => {
+    if (!empleado) return;
+    const [year, monthIndex] = month.split('-').map(Number);
+    setExporting(true);
+    try {
+      const count = await exportEmpleadoMes(empleado, new Date(year, monthIndex, 1));
+      if (!count) showAlert('Sin encomiendas', `${empleado} no recibió ni entregó encomiendas en ese mes.`);
+      else onClose();
+    } catch (error) {
+      console.error('Error al exportar el Excel del empleado:', error);
+      showAlert('Error', 'No se pudo generar el archivo Excel.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <AppModal visible={!!empleado} title={`Excel de ${empleado ?? ''}`} onClose={onClose}>
+      <View style={{ gap: 14 }}>
+        <Text style={styles.muted}>Las encomiendas que recibió o entregó en el mes, con todas las columnas y la hoja de resumen.</Text>
+        <ChipGroup label="Mes" value={month} options={months} onChange={setMonth} />
+        <Button title={exporting ? 'Generando...' : Platform.OS === 'web' ? 'Descargar Excel' : 'Compartir Excel'} icon="download-outline" disabled={exporting} onPress={() => void download()} />
+      </View>
+    </AppModal>
+  );
+};
+
 const WorkerStats = ({ workers }: { workers: WorkerStat[] }) => {
+  const [excelFor, setExcelFor] = useState<string | null>(null);
   const maxReceived = Math.max(0, ...workers.map(worker => worker.received));
   const maxDelivered = Math.max(0, ...workers.map(worker => worker.delivered));
 
@@ -87,9 +132,10 @@ const WorkerStats = ({ workers }: { workers: WorkerStat[] }) => {
             )}
           </View>
           <View style={{ flex: 1, gap: 8 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <Text style={{ flex: 1, color: colors.text, fontSize: 15, fontWeight: '700' }} numberOfLines={1}>{worker.name}</Text>
               <Text style={{ color: colors.text, fontSize: 15, fontWeight: '800' }}>{money(worker.receivedAmount)}</Text>
+              <Button title={`Excel de ${worker.name}`} icon="download-outline" iconOnly compact variant="ghost" onPress={() => setExcelFor(worker.name)} />
             </View>
             <View style={{ flexDirection: 'row', gap: 14 }}>
               <View style={{ flex: 1, gap: 4 }}>
@@ -104,7 +150,8 @@ const WorkerStats = ({ workers }: { workers: WorkerStat[] }) => {
           </View>
         </View>
       ))}
-      <Text style={styles.muted}>El monto es lo cobrado en las encomiendas que recibió cada uno. Se cuentan las encomiendas creadas en el período.</Text>
+      <Text style={styles.muted}>El monto es lo cobrado en las encomiendas que recibió cada uno. Se cuentan las encomiendas creadas en el período. Con el botón de descarga bajás el Excel del mes de cada empleado.</Text>
+      <EmpleadoExcelModal empleado={excelFor} onClose={() => setExcelFor(null)} />
     </View>
   );
 };
