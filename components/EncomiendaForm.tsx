@@ -8,8 +8,9 @@ import { AbonoEn, Encomienda, EstadoEnvio, Firma, PagoEn } from '../types';
 import { addEncomienda, getFirmaImage, updateEncomienda } from '../services/encomiendaService';
 import { AppModal, Button, Field, Icon, IconName, SelectField, colors, showAlert, styles } from './native';
 import SignaturePad, { SignaturePadRef } from './SignaturePad';
+import { withModificacion } from '../utils/modificaciones';
 
-type FormValues = Omit<Encomienda, 'id' | 'numeroComprobante' | 'fechaCreacion' | 'recibioUsuario' | 'entregoUsuario' | 'firmaEntrega' | 'firmaRecibo' | 'isOffline'>;
+type FormValues = Omit<Encomienda, 'id' | 'numeroComprobante' | 'fechaCreacion' | 'recibioUsuario' | 'entregoUsuario' | 'firmaEntrega' | 'firmaRecibo' | 'isOffline' | 'modificaciones'>;
 // Muestra una firma ya guardada: las viejas traen la imagen, las nuevas la piden aparte (una lectura).
 const SavedSignature = ({ encomiendaId, firma }: { encomiendaId?: string; firma: Firma }) => {
   const [uri, setUri] = useState<string | null>(firma.dataUrl || null);
@@ -182,7 +183,9 @@ const EncomiendaForm = ({
         ? { dataUrl: signatureImage, aclaracion: aclaracion.trim() || form.remitente, fecha: new Date().toISOString() }
         : firmaEntrega;
       if (encomienda?.id) {
-        await updateEncomienda(encomienda.id, { ...form, firmaEntrega: savedSignature });
+        // Se anota quién editó, cuándo y qué cambió. Quién la cargó (Recibió) no cambia.
+        const modificaciones = withModificacion(encomienda, form, user?.displayName || user?.email || 'Desconocido', !!signatureImage);
+        await updateEncomienda(encomienda.id, { ...form, firmaEntrega: savedSignature, ...(modificaciones ? { modificaciones } : {}) });
       } else {
         await addEncomienda({
           ...form,

@@ -67,7 +67,7 @@ const normalizeTimestamp = (value: unknown): Timestamp => {
 const LIST_FIELDS = [
   'fechaCreacion', 'numeroComprobante', 'destinatario', 'domicilio', 'destinatarioTelefono', 'cantidad', 'contrareembolso',
   'remitente', 'remitenteDomicilio', 'remitenteTelefono', 'diceContener', 'valorDeclarado', 'observaciones',
-  'pagoEn', 'abonoEn', 'precio', 'estado', 'recibioUsuario', 'entregoUsuario', 'fechaEntrega',
+  'pagoEn', 'abonoEn', 'precio', 'estado', 'recibioUsuario', 'entregoUsuario', 'fechaEntrega', 'modificaciones',
   ...['firmaEntrega', 'firmaRecibo'].flatMap(firma => ['aclaracion', 'fecha', 'separada'].map(field => `${firma}.${field}`)),
 ];
 const markMissingImage = (firma?: Firma): Firma | undefined =>

@@ -34,6 +34,13 @@ export interface Firma {
   sinImagen?: boolean;
 }
 
+/** Un cambio hecho con "Editar": quién lo hizo, cuándo y qué datos cambió (valor anterior y nuevo). */
+export interface Modificacion {
+  usuario: string;
+  fecha: string; // Fecha y hora en formato ISO
+  cambios: { campo: string; antes: string; despues: string }[];
+}
+
 export interface Encomienda {
   id?: string;
   fechaCreacion: Timestamp;
@@ -70,6 +77,9 @@ export interface Encomienda {
   // Firmas
   firmaEntrega?: Firma;
   firmaRecibo?: Firma;
+
+  // Cambios hechos con "Editar" (quién, cuándo y qué datos), del más viejo al más nuevo
+  modificaciones?: Modificacion[];
 
   // Cargada sin conexión: todavía no está en el servidor
   isOffline?: boolean;

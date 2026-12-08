@@ -7,6 +7,7 @@ import { Encomienda, EstadoEnvio, AbonoEn, Firma, PagoEn } from '../types';
 import { deleteEncomienda, updateEncomienda, updateEncomiendaFirma, updateEncomiendaStatus } from '../services/encomiendaService';
 import { ComprobantePdf, buildComprobantePdf, generatePdfFromTemplate, saveComprobantePdf } from '../services/pdfService';
 import PdfViewer from './PdfViewer';
+import { fechaModificacion } from '../utils/modificaciones';
 import { useAuth } from '../hooks/useAuth';
 import { AppModal, Button, CloseButton, Field, Icon, IconName, SelectField, colors, confirmAction, showAlert, styles } from './native';
 import SignaturePad, { SignaturePadRef } from './SignaturePad';
@@ -362,6 +363,25 @@ const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess,
           <DetailField label="Valor declarado" value={money(selected.valorDeclarado)} icon="shield-checkmark-outline" />
         </DetailGrid>
       </DetailSection>
+      {!!selected.modificaciones?.length && (
+        <DetailSection title="MODIFICACIONES">
+          {/* La más reciente primero: quién, cuándo y cada dato con su valor anterior y el nuevo. */}
+          {[...selected.modificaciones].reverse().map((modificacion, index) => (
+            <View key={`${modificacion.fecha}-${index}`} style={[detailStyles.change, index > 0 && detailStyles.changeDivider]}>
+              <View style={detailStyles.changeHeader}>
+                <Icon name="create-outline" size={16} color={colors.primaryDark} />
+                <Text style={detailStyles.changeWho} numberOfLines={2}>{modificacion.usuario}</Text>
+                <Text style={detailStyles.changeWhen}>{fechaModificacion(modificacion)}</Text>
+              </View>
+              {modificacion.cambios.map(cambio => (
+                <Text key={cambio.campo} style={detailStyles.changeLine}>
+                  <Text style={detailStyles.tagStrong}>{cambio.campo}:</Text> {cambio.antes} → {cambio.despues}
+                </Text>
+              ))}
+            </View>
+          ))}
+        </DetailSection>
+      )}
       {!!selected.isOffline && <Text style={listStyles.offlineNotice}>Esta encomienda todavía no se sincronizó; algunas acciones estarán disponibles al recuperar la conexión.</Text>}
     </View>
   );
@@ -546,6 +566,12 @@ const detailStyles = StyleSheet.create({
   tag: { maxWidth: '100%', flexShrink: 1, paddingVertical: 6 },
   tagText: { flexShrink: 1, fontSize: 13, fontWeight: '500' },
   tagStrong: { fontWeight: '700' },
+  change: { gap: 4, paddingVertical: 8 },
+  changeDivider: { borderTopWidth: 1, borderTopColor: '#eef2f6' },
+  changeHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  changeWho: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '700' },
+  changeWhen: { color: colors.muted, fontSize: 12 },
+  changeLine: { color: '#334155', fontSize: 13, lineHeight: 19 },
   price: { color: colors.text, fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.5 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14, marginRight: -12 },
   gridCell: { paddingRight: 12 },
