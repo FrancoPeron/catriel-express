@@ -4,11 +4,13 @@ import { Text, TextInput } from '../components/Typography';
 import { Encomienda, EstadoEnvio, AbonoEn, PagoEn } from '../types';
 import EncomiendaList from '../components/EncomiendaList';
 import EncomiendaForm from '../components/EncomiendaForm';
-import { deliveredMonthOf, deliveryDate, fetchEncomiendasByEstado, getEncomiendaByNumero, getEntregadosByMonth, getOfflineQueue, subscribeEncomiendasByEstado } from '../services/encomiendaService';
+import { deliveredMonthOf, deliveryDate, fetchEncomiendasByEstado, getEncomiendaByNumero, getEntregadosByMonth, getOfflineQueue, searchEncomiendasByNombre, subscribeEncomiendasByEstado } from '../services/encomiendaService';
 import { Button, ChipGroup, Icon, IconName, SelectField, colors, showAlert, styles } from '../components/native';
 import MonthPicker from '../components/MonthPicker';
 
 const ITEMS_PER_PAGE = 25;
+// En camino tiene miles de encomiendas: se traen de a 50 (las más nuevas) y se suman más al llegar a la última página.
+const EN_CAMINO_BATCH = 50;
 
 type TabPageProps = {
   items: Encomienda[];
@@ -104,13 +106,23 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
       stopEntrega ??= subscribeEncomiendasByEstado(EstadoEnvio.EnEntrega, setEnEntrega, error => { setEnEntrega(current => current ?? []); onError(error); });
     };
     startEntregaRef.current = startEntrega;
+    const fallback = setTimeout(startEntrega, 3000);
+    return () => { clearTimeout(fallback); stopEntrega?.(); };
+  }, []);
+  const [enCaminoLimit, setEnCaminoLimit] = useState(EN_CAMINO_BATCH);
+  useEffect(() => {
     const stopCamino = subscribeEncomiendasByEstado(EstadoEnvio.EnCamino, items => {
       setEnCamino(items);
-      setTimeout(startEntrega, 300);
-    }, error => { setEnCamino(current => current ?? []); onError(error); startEntrega(); });
-    const fallback = setTimeout(startEntrega, 3000);
-    return () => { clearTimeout(fallback); stopCamino(); stopEntrega?.(); };
-  }, []);
+      setTimeout(() => startEntregaRef.current(), 300);
+    }, error => {
+      setEnCamino(current => current ?? []);
+      console.error('Error al escuchar encomiendas:', error);
+      showAlert('Error', 'No se pudieron cargar las encomiendas. Verificá tu conexión e intentá nuevamente.');
+      startEntregaRef.current();
+    }, enCaminoLimit);
+    return stopCamino;
+  }, [enCaminoLimit]);
+  const enCaminoHasMore = (enCamino?.length ?? 0) >= enCaminoLimit;
   const startEntregaRef = useRef<() => void>(() => undefined);
   useEffect(() => { if (filterEstado === EstadoEnvio.EnEntrega) startEntregaRef.current(); }, [filterEstado]);
 
@@ -161,7 +173,7 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
     const active = filterEstado === EstadoEnvio.EnCamino ? setEnCamino : filterEstado === EstadoEnvio.EnEntrega ? setEnEntrega : null;
     void Promise.all([
       reloadData(),
-      active ? fetchEncomiendasByEstado(filterEstado).then(active).catch(error => console.error('No se pudo refrescar:', error)) : null,
+      active ? fetchEncomiendasByEstado(filterEstado, filterEstado === EstadoEnvio.EnCamino ? enCaminoLimit : undefined).then(active).catch(error => console.error('No se pudo refrescar:', error)) : null,
     ]).finally(() => setRefreshing(false));
   };
 
@@ -169,10 +181,27 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
     if (filterEstado === EstadoEnvio.Entregado && !delivered[deliveredMonth]) void loadDelivered(deliveredMonth);
   }, [delivered, deliveredMonth, filterEstado, loadDelivered]);
 
+  // Búsqueda por nombre en el servidor (las de En camino que no están cargadas), después de dejar de escribir.
+  const [remoteMatches, setRemoteMatches] = useState<Encomienda[]>([]);
+  useEffect(() => {
+    const term = searchTerm.trim();
+    if (term.length < 3 || /^\d+$/.test(term)) {
+      setRemoteMatches(current => (current.length ? [] : current));
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      searchEncomiendasByNombre(term)
+        .then(items => { if (!cancelled) setRemoteMatches(items); })
+        .catch(error => console.warn('No se pudo buscar en el servidor:', error));
+    }, 500);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [searchTerm]);
+
   // Todo lo que llegó del servidor, con los cambios offline aplicados encima.
   const encomiendas = useMemo(() => {
     const byId = new Map<string, Encomienda>();
-    for (const item of [...(enCamino ?? []), ...(enEntrega ?? []), ...(delivered[deliveredMonth] ?? [])]) {
+    for (const item of [...remoteMatches, ...(enCamino ?? []), ...(enEntrega ?? []), ...(delivered[deliveredMonth] ?? [])]) {
       if (item.id) byId.set(item.id, item);
     }
     const created: Encomienda[] = [];
@@ -187,7 +216,7 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
       }
     }
     return [...created, ...byId.values()];
-  }, [enCamino, enEntrega, delivered, deliveredMonth, queue]);
+  }, [remoteMatches, enCamino, enEntrega, delivered, deliveredMonth, queue]);
 
   const users = useMemo(() => {
     const unique = new Set<string>();
@@ -241,6 +270,13 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
     return result;
   }, [searched, deliveredMonth]);
   const filtered = byTab[filterEstado] ?? [];
+
+  // En camino: al llegar a la última página cargada se piden 50 más.
+  const enCaminoPages = Math.ceil((byTab[EstadoEnvio.EnCamino]?.length ?? 0) / ITEMS_PER_PAGE);
+  useEffect(() => {
+    if (filterEstado !== EstadoEnvio.EnCamino || searchTerm.trim() || !enCaminoHasMore) return;
+    if (currentPage >= enCaminoPages) setEnCaminoLimit(limit => limit + EN_CAMINO_BATCH);
+  }, [filterEstado, searchTerm, enCaminoHasMore, currentPage, enCaminoPages]);
 
   // Si se escribe solo un número y no está en la pestaña actual, se pregunta al servidor por ese número
   // (una lectura, después de dejar de escribir). Así se encuentra cualquier encomienda, aunque sea vieja o de otro estado.

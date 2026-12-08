@@ -405,6 +405,8 @@ export const subscribeEncomiendasByEstado = (
   estado: EstadoEnvio,
   onData: (items: Encomienda[]) => void,
   onError: (error: unknown) => void,
+  // Cuántas traer (las de número más alto). Sin límite trae todas: En camino tiene miles y costaba miles de lecturas.
+  maxItems?: number,
 ): Unsubscribe => {
   let closed = false;
   let fromServer = false;
@@ -414,7 +416,12 @@ export const subscribeEncomiendasByEstado = (
       .sort((a, b) => (b.numeroComprobante || 0) - (a.numeroComprobante || 0));
     if (!closed && !fromServer) onData(cached);
   };
-  const activeQuery = query(encomiendasCollection, where('estado', '==', estado), orderBy('numeroComprobante', 'desc'));
+  const activeQuery = query(
+    encomiendasCollection,
+    where('estado', '==', estado),
+    orderBy('numeroComprobante', 'desc'),
+    ...(maxItems ? [firestoreLimit(maxItems)] : []),
+  );
   const toItems = (docs: QueryDocumentSnapshot<DocumentData>[]) => docs.map(item => hydrateEncomienda({ id: item.id, ...item.data() } as Encomienda));
   let live = false;
   // 1. Lo guardado en el dispositivo se muestra al instante (si hay algo guardado).
@@ -424,7 +431,7 @@ export const subscribeEncomiendasByEstado = (
   // 3. Cuando la escucha responde, toma el control y avisa cada cambio.
   void getCachedEncomiendas().then(cached => { if (cached.length) void fromCache(); });
   if (Platform.OS === 'web') void fastQuery(
-    { collection: 'encomiendas', where: [{ field: 'estado', op: 'EQUAL', value: estado }], orderBy: { field: 'numeroComprobante', direction: 'DESCENDING' } },
+    { collection: 'encomiendas', where: [{ field: 'estado', op: 'EQUAL', value: estado }], orderBy: { field: 'numeroComprobante', direction: 'DESCENDING' }, ...(maxItems ? { limit: maxItems } : {}) },
     async () => toItems((await getDocs(activeQuery)).docs),
   )
     .then(items => {
@@ -458,11 +465,65 @@ export const subscribeEncomiendasByEstado = (
   };
 };
 
+// Búsqueda por nombre en el servidor, para encontrar encomiendas que no están cargadas en la lista
+// (En camino trae solo las más recientes). Firestore solo busca por cómo empieza el texto y distingue
+// mayúsculas, así que se prueba lo escrito, con la primera letra mayúscula, en Mayúsculas Por Palabra y todo
+// en mayúsculas, en remitente y destinatario. Hasta 20 por consulta; cada búsqueda se recuerda 5 minutos.
+const SEARCH_FIELDS = ['destinatario', 'remitente'] as const;
+const searchMemo = new Map<string, { at: number; items: Promise<Encomienda[]> }>();
+export const searchEncomiendasByNombre = (term: string): Promise<Encomienda[]> => {
+  const clean = term.trim().replace(/\s+/g, ' ');
+  if (clean.length < 3 || /^\d+$/.test(clean)) return Promise.resolve([]);
+  // "" es el último carácter posible: "hasta value" = todo lo que empieza con value.
+  const upTo = (value: string) => `${value}\uf8ff`;
+  const key = clean.toLocaleLowerCase('es-AR');
+  const memo = searchMemo.get(key);
+  if (memo && Date.now() - memo.at < RANGE_MEMO_MS) return memo.items;
+  const lower = clean.toLocaleLowerCase('es-AR');
+  const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase('es-AR') + text.slice(1);
+  const variants = [...new Set([
+    clean,
+    capitalize(lower),
+    lower.split(' ').map(capitalize).join(' '),
+    clean.toLocaleUpperCase('es-AR'),
+  ])];
+  const items = Promise.all(SEARCH_FIELDS.flatMap(field => variants.map(value => fastQuery(
+    {
+      collection: 'encomiendas',
+      where: [
+        { field, op: 'GREATER_THAN_OR_EQUAL', value },
+        { field, op: 'LESS_THAN', value: upTo(value) },
+      ],
+      orderBy: { field, direction: 'ASCENDING' },
+      limit: 20,
+    },
+    async () => snapshotItems((await getDocs(query(
+      encomiendasCollection,
+      where(field, '>=', value),
+      where(field, '<', upTo(value)),
+      orderBy(field),
+      firestoreLimit(20),
+    ))).docs),
+  ))))
+    .then(results => [...new Map(results.flat().map(item => [item.id, item])).values()])
+    .catch(error => {
+      searchMemo.delete(key);
+      throw error;
+    });
+  searchMemo.set(key, { at: Date.now(), items });
+  return items;
+};
+
 // Para "tirar para refrescar" en En camino / En entrega: vuelve a pedir la lista al servidor.
-export const fetchEncomiendasByEstado = async (estado: EstadoEnvio): Promise<Encomienda[]> => {
+export const fetchEncomiendasByEstado = async (estado: EstadoEnvio, maxItems?: number): Promise<Encomienda[]> => {
   const items = await fastQuery(
-    { collection: 'encomiendas', where: [{ field: 'estado', op: 'EQUAL', value: estado }], orderBy: { field: 'numeroComprobante', direction: 'DESCENDING' } },
-    async () => snapshotItems((await getDocs(query(encomiendasCollection, where('estado', '==', estado), orderBy('numeroComprobante', 'desc')))).docs),
+    { collection: 'encomiendas', where: [{ field: 'estado', op: 'EQUAL', value: estado }], orderBy: { field: 'numeroComprobante', direction: 'DESCENDING' }, ...(maxItems ? { limit: maxItems } : {}) },
+    async () => snapshotItems((await getDocs(query(
+      encomiendasCollection,
+      where('estado', '==', estado),
+      orderBy('numeroComprobante', 'desc'),
+      ...(maxItems ? [firestoreLimit(maxItems)] : []),
+    ))).docs),
   );
   cacheEncomiendasLater(items);
   return items;
