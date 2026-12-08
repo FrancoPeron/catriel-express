@@ -278,8 +278,8 @@ export const getClientesGuardados = async (): Promise<{ nombre: string; domicili
   return items.flatMap(item => {
     const fecha = item.fechaCreacion?.toMillis?.() ?? 0;
     return [
-      { nombre: item.remitente || '', domicilio: item.remitenteDomicilio || '', telefono: item.remitenteTelefono || '', fecha },
-      { nombre: item.destinatario || '', domicilio: item.domicilio || '', telefono: item.destinatarioTelefono || '', fecha },
+      { nombre: (item.remitente || '').trim(), domicilio: (item.remitenteDomicilio || '').trim(), telefono: (item.remitenteTelefono || '').trim(), fecha },
+      { nombre: (item.destinatario || '').trim(), domicilio: (item.domicilio || '').trim(), telefono: (item.destinatarioTelefono || '').trim(), fecha },
     ];
   }).filter(cliente => cliente.nombre.trim());
 };

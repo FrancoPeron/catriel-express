@@ -20,6 +20,20 @@ const ClientNameField = ({ uid, value, onChangeText, onPick }: Props) => {
   const [clientes, setClientes] = useState<ClienteGuardado[]>([]);
   const [focused, setFocused] = useState(false);
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Con mouse o dedo, el campo pierde el foco apenas se aprieta la sugerencia, antes de soltarla.
+  // Mientras se está apretando una sugerencia, la lista no se oculta (si no, el toque se perdía).
+  const pressing = useRef(false);
+  const inputFocused = useRef(false);
+  const hideSoon = () => {
+    if (blurTimer.current) clearTimeout(blurTimer.current);
+    blurTimer.current = setTimeout(() => {
+      if (!pressing.current && !inputFocused.current) setFocused(false);
+    }, 150);
+  };
+  const pressProps = {
+    onPressIn: () => { pressing.current = true; },
+    onPressOut: () => { pressing.current = false; hideSoon(); },
+  };
 
   // Se vuelve a leer al enfocar: las encomiendas guardadas en el teléfono pueden haber cambiado desde que se abrió la app.
   const reload = () => { if (uid) void getSugerencias(uid).then(setClientes); };
@@ -60,17 +74,21 @@ const ClientNameField = ({ uid, value, onChangeText, onPick }: Props) => {
         autoCorrect={false}
         onFocus={() => {
           if (blurTimer.current) clearTimeout(blurTimer.current);
+          inputFocused.current = true;
           setFocused(true);
           reload();
         }}
-        // En la web el blur llega antes que el toque en la sugerencia: se espera un momento antes de ocultarlas.
-        onBlur={() => { blurTimer.current = setTimeout(() => setFocused(false), 200); }}
+        onBlur={() => {
+          inputFocused.current = false;
+          hideSoon();
+        }}
       />
       {sugerencias.length > 0 && (
         <View style={{ marginTop: 6, borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, backgroundColor: '#fff', overflow: 'hidden' }}>
           {sugerencias.map((cliente, index) => (
             <View key={cliente.nombre} style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: index ? 1 : 0, borderTopColor: '#f1f5f9' }}>
               <Pressable
+                {...pressProps}
                 onPress={() => pick(cliente)}
                 style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: pressed ? '#f8fafc' : 'transparent' })}
               >
@@ -84,7 +102,7 @@ const ClientNameField = ({ uid, value, onChangeText, onPick }: Props) => {
                   )}
                 </View>
               </Pressable>
-              <Pressable onPress={() => void forget(cliente)} hitSlop={8} accessibilityLabel={`Quitar ${cliente.nombre} del historial`} style={{ padding: 12 }}>
+              <Pressable {...pressProps} onPress={() => void forget(cliente)} hitSlop={8} accessibilityLabel={`Quitar ${cliente.nombre} del historial`} style={{ padding: 12 }}>
                 <Icon name="close" size={16} color={colors.muted} />
               </Pressable>
             </View>
