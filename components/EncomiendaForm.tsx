@@ -9,6 +9,8 @@ import { addEncomienda, getFirmaImage, updateEncomienda } from '../services/enco
 import { AppModal, Button, Field, Icon, IconName, SelectField, colors, showAlert, styles } from './native';
 import SignaturePad, { SignaturePadRef } from './SignaturePad';
 import { withModificacion } from '../utils/modificaciones';
+import ClientNameField from './ClientNameField';
+import { recordarClientes } from '../services/clientHistory';
 
 type FormValues = Omit<Encomienda, 'id' | 'numeroComprobante' | 'fechaCreacion' | 'recibioUsuario' | 'entregoUsuario' | 'firmaEntrega' | 'firmaRecibo' | 'isOffline' | 'modificaciones'>;
 // Muestra una firma ya guardada: las viejas traen la imagen, las nuevas la piden aparte (una lectura).
@@ -194,6 +196,13 @@ const EncomiendaForm = ({
           ...(savedSignature ? { firmaEntrega: savedSignature } : {}),
         });
       }
+      // Historial local de clientes para sugerirlos la próxima vez (no hace consultas a Firebase).
+      if (user?.uid) {
+        void recordarClientes(user.uid, [
+          { nombre: form.remitente, domicilio: form.remitenteDomicilio, telefono: form.remitenteTelefono },
+          { nombre: form.destinatario, domicilio: form.domicilio, telefono: form.destinatarioTelefono },
+        ]);
+      }
       showAlert('Guardado', encomienda ? 'Encomienda actualizada con éxito.' : 'Encomienda creada con éxito.');
       onSave();
     } catch (error) {
@@ -210,14 +219,24 @@ const EncomiendaForm = ({
       <View style={{ flexDirection: twoColumns ? 'row' : 'column', gap: twoColumns ? 20 : 24 }}>
         <View style={{ flex: twoColumns ? 1 : undefined, gap: 12 }}>
           <SectionHeading icon="arrow-up" title="Remitente" />
-          <Field label="Nombre y apellido" value={form.remitente} onChangeText={value => update('remitente', value)} />
+          <ClientNameField
+            uid={user?.uid}
+            value={form.remitente}
+            onChangeText={value => update('remitente', value)}
+            onPick={cliente => setForm(current => ({ ...current, remitente: cliente.nombre, remitenteDomicilio: cliente.domicilio || current.remitenteDomicilio, remitenteTelefono: cliente.telefono || current.remitenteTelefono }))}
+          />
           <Field label="Domicilio" value={form.remitenteDomicilio} onChangeText={value => update('remitenteDomicilio', value)} />
           <Field label="Teléfono" keyboardType="phone-pad" value={form.remitenteTelefono} onChangeText={value => update('remitenteTelefono', value)} />
         </View>
         {!twoColumns && <View style={{ height: 1, backgroundColor: '#e2e8f0' }} />}
         <View style={{ flex: twoColumns ? 1 : undefined, gap: 12 }}>
           <SectionHeading icon="arrow-down" title="Destinatario" />
-          <Field label="Nombre y apellido" value={form.destinatario} onChangeText={value => update('destinatario', value)} />
+          <ClientNameField
+            uid={user?.uid}
+            value={form.destinatario}
+            onChangeText={value => update('destinatario', value)}
+            onPick={cliente => setForm(current => ({ ...current, destinatario: cliente.nombre, domicilio: cliente.domicilio || current.domicilio, destinatarioTelefono: cliente.telefono || current.destinatarioTelefono }))}
+          />
           <Field label="Domicilio" value={form.domicilio} onChangeText={value => update('domicilio', value)} />
           <Field label="Teléfono" keyboardType="phone-pad" value={form.destinatarioTelefono} onChangeText={value => update('destinatarioTelefono', value)} />
         </View>

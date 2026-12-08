@@ -272,6 +272,18 @@ const MEMO_MS = 5 * 60 * 1000;
 
 // Busca una encomienda por número en todo el historial. Cuesta una sola lectura (o ninguna si no existe),
 // y usa el índice simple que Firestore crea solo. Sin conexión busca en las guardadas en el dispositivo.
+/** Remitentes y destinatarios de las encomiendas guardadas en el teléfono (para sugerir clientes sin consultar Firebase). */
+export const getClientesGuardados = async (): Promise<{ nombre: string; domicilio: string; telefono: string; fecha: number }[]> => {
+  const items = await getCachedEncomiendas().catch(() => [] as Encomienda[]);
+  return items.flatMap(item => {
+    const fecha = item.fechaCreacion?.toMillis?.() ?? 0;
+    return [
+      { nombre: item.remitente || '', domicilio: item.remitenteDomicilio || '', telefono: item.remitenteTelefono || '', fecha },
+      { nombre: item.destinatario || '', domicilio: item.domicilio || '', telefono: item.destinatarioTelefono || '', fecha },
+    ];
+  }).filter(cliente => cliente.nombre.trim());
+};
+
 export const getEncomiendaByNumero = async (numero: number): Promise<Encomienda | null> => {
   const fromCache = async () => (await getCachedEncomiendas()).find(item => item.numeroComprobante === numero) ?? null;
   if (await isOffline()) return fromCache();
