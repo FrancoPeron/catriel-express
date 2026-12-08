@@ -222,8 +222,8 @@ const AppContent = () => {
               <Text style={appStyles.profileDialogEmail}>{userProfile.email || user?.email}</Text>
               <Text style={appStyles.profileDialogRole}>{userProfile.role}</Text>
             </View>
-            {/* En el celular no hay pestañas: desde acá se pasa de una sección a la otra. */}
-            {isAdmin && visiblePages.filter(page => page.key !== currentPage).map(page => (
+            {/* En el celular no hay pestañas: desde acá se pasa de una sección a la otra (Encomiendas ya está en Inicio). */}
+            {isAdmin && visiblePages.filter(page => page.key !== currentPage && page.key !== 'dashboard').map(page => (
               <Pressable
                 key={page.key}
                 onPress={() => { openPage(page.key); setProfileOpen(false); }}
