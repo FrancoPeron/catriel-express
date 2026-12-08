@@ -1,10 +1,12 @@
+// Sesión del usuario: quién está conectado, su perfil (rol Admin o Empleado) e ingreso/salida con Google.
+// El perfil se guarda en el dispositivo para que la app abra al instante sin esperar a Firestore.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   onAuthStateChanged,
   signOut,
   User,
 } from '../lib/auth';
-import React, { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { auth } from '../firebase';
 import { UserProfile } from '../types';
 import { handleUserProfileCreation, isAdminEmail } from '../services/userService';

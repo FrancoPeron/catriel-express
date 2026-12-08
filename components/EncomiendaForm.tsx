@@ -1,3 +1,4 @@
+// Formulario para cargar o editar una encomienda, con la firma de quien la entrega en el local.
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './Typography';

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+// Campo de fecha con el calendario nativo de Android. En la web se usa DateInput.web.tsx.
+import { useState } from 'react';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Pressable } from 'react-native';
 import { Text } from './Typography';

@@ -1,3 +1,5 @@
+// Conexión a Firebase en la web (SDK de JavaScript). En el teléfono se usa firebase.native.ts.
+// Con el emulador configurado (EXPO_PUBLIC_EMULATOR_HOST) se conecta a la PC en lugar de al proyecto real.
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { app } from './firebaseConfig';

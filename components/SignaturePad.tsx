@@ -1,4 +1,6 @@
-import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+// Recuadro para firmar con el dedo. El trazo se dibuja con SVG y al guardar se saca una foto (PNG)
+// recortada a la firma. En la web se usa SignaturePad.web.tsx.
+import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
 import Svg, { Path } from 'react-native-svg';

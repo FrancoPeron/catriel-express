@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
+// Pantalla de ingreso con Google (teléfono y web).
+import { Platform, StyleSheet, View } from 'react-native';
 import { Text } from '../components/Typography';
 import BrandLogo from '../public/logo.svg';
 import { useAuth } from '../hooks/useAuth';
@@ -14,7 +14,8 @@ const LoginPage = () => {
       console.error('Error al iniciar sesión con Google:', error);
       showAlert(
         'Error de inicio de sesión',
-        error instanceof Error ? error.message : 'No se pudo iniciar sesión. Verificá tu conexión e intentá nuevamente.',
+        // En el teléfono el mensaje de Google ayuda (por ejemplo, falta Play Services); en la web no dice nada útil.
+        Platform.OS !== 'web' && error instanceof Error ? error.message : 'No se pudo iniciar sesión. Verificá tu conexión e intentá nuevamente.',
       );
     }
   };

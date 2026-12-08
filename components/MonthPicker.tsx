@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+// Selector de mes (pestaña Entregados): un campo que abre una grilla de meses por año.
+import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
 import { CloseButton, Icon, colors, styles } from './native';

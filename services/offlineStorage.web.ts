@@ -1,3 +1,5 @@
+// Almacenamiento para trabajar sin conexión en la web: IndexedDB (entran muchos más datos que en localStorage).
+// Lo que versiones anteriores guardaron en AsyncStorage (localStorage) se pasa a IndexedDB la primera vez que se lee.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const DATABASE_NAME = 'catriel-express-offline';

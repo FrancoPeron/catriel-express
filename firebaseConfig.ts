@@ -1,3 +1,5 @@
+// Inicializa el SDK web de Firebase con las variables EXPO_PUBLIC_FIREBASE_* del archivo .env.
+// Si falta alguna, la app no arranca y el error dice cuál.
 import { getApp, getApps, initializeApp } from 'firebase/app';
 
 const firebaseConfig = {

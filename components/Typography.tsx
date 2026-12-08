@@ -1,4 +1,5 @@
-import React, { forwardRef } from 'react';
+// Text y TextInput con la fuente de la app (Inter): usar estos en lugar de los de react-native.
+import { forwardRef } from 'react';
 import {
   Text as NativeText,
   TextInput as NativeTextInput,

@@ -1,3 +1,4 @@
+// Ingreso con Google en la web: ventana emergente de Google (o cambio de página con el emulador).
 import { GoogleAuthProvider, signInWithPopup, signInWithRedirect } from 'firebase/auth';
 import { auth } from '../firebase';
 import { emulatorHost } from '../emulatorConfig';

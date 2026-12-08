@@ -1,17 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { Text } from '../components/Typography';
-import { AbonoEn, Encomienda } from '../types';
+import { ABONOS, Encomienda } from '../types';
 import { getEncomiendasByDateRange } from '../services/encomiendaService';
 import { useAuth } from '../hooks/useAuth';
+import { money, startOfMonth } from '../utils/format';
 import { Avatar, Button, Icon, IconName, LoadingView, colors, styles } from '../components/native';
 import { EmpleadoExcelModal, Period, PeriodSwitch, SummaryCard } from '../components/StatsWidgets';
 
 // Mi perfil: cada usuario ve lo que recibió y entregó él mismo (hoy o en el mes) y baja su Excel del mes.
 // Las encomiendas del mes se leen una vez y se comparten con Estadísticas y Empleados (getEncomiendasByDateRange guarda 5 minutos).
 
-const money = (value: number) => `$${Math.round(value).toLocaleString('es-AR')}`;
-const ABONOS = [AbonoEn.Efectivo, AbonoEn.Transferencia, AbonoEn.CuentaCorriente];
 
 export type ProfileLink = { key: string; label: string; icon: IconName };
 
@@ -38,7 +37,7 @@ const PerfilPage = ({ links, onOpenLink, onLogout }: Props) => {
     setLoadError(false);
     try {
       const now = new Date();
-      setMonthItems(await getEncomiendasByDateRange(new Date(now.getFullYear(), now.getMonth(), 1), now));
+      setMonthItems(await getEncomiendasByDateRange(startOfMonth(now), now));
     } catch (error) {
       console.error('Error al cargar mis estadísticas:', error);
       setLoadError(true);

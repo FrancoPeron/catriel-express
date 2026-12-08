@@ -1,3 +1,5 @@
+// Comprobante en PDF: se completa la plantilla public/Comprobante.pdf con los datos y las firmas de la encomienda.
+// En el teléfono se guarda y se comparte; en la web se descarga.
 import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';

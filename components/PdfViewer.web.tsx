@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { pdfViewerHtml } from './pdfViewerHtml';
 
 // Web: el mismo visor con pdf.js dentro de un <iframe>, así se ve igual en la compu y en el navegador del celular.

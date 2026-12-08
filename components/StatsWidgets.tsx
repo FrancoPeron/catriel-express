@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { Text } from './Typography';
 import { AppModal, Button, ChipGroup, Icon, IconName, colors, showAlert, styles } from './native';

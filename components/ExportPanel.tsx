@@ -1,12 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { Text } from './Typography';
 import DateInput from './DateInput';
 import { Button, ChipGroup, Field, Icon, colors, showAlert, styles } from './native';
-import { AbonoEn, Encomienda, EstadoEnvio, PagoEn } from '../types';
+import { ABONOS, AbonoEn, Encomienda, EstadoEnvio, PagoEn } from '../types';
 import { getEncomiendasByDateRange } from '../services/encomiendaService';
 import { exportToExcel } from '../services/excelService';
 import type { Cell, SheetSpec } from '../services/excelBuilder';
+import { dayKey, endOfDay, money, monthKey, shortDate, startOfDay } from '../utils/format';
 import { encomiendaSearchTexts, matchesWords, searchWords } from '../utils/textSearch';
 
 // Exportar a Excel: se elige el período, se filtra y se ve al momento cuántas encomiendas salen y por cuánto.
@@ -15,11 +16,6 @@ import { encomiendaSearchTexts, matchesWords, searchWords } from '../utils/textS
 type PeriodKey = 'hoy' | 'semana' | 'mes' | 'mesPasado' | 'personalizado';
 type Range = { start: Date; end: Date; label: string; tag: string };
 
-const money = (value: number) => `$${Math.round(value).toLocaleString('es-AR')}`;
-const dayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-const shortDate = (date: Date) => date.toLocaleDateString('es-AR');
-const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
-const endOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
 
 const PERIODS: { label: string; value: PeriodKey }[] = [
   { label: 'Hoy', value: 'hoy' },
@@ -39,19 +35,18 @@ const periodRange = (period: PeriodKey, from: Date | null, to: Date | null): Ran
   }
   if (period === 'mes') {
     const first = new Date(now.getFullYear(), now.getMonth(), 1);
-    return { start: first, end: now, label: `${monthName(now)} (hasta hoy)`, tag: dayKey(first).slice(0, 7) };
+    return { start: first, end: now, label: `${monthName(now)} (hasta hoy)`, tag: monthKey(first) };
   }
   if (period === 'mesPasado') {
     const first = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const last = endOfDay(new Date(now.getFullYear(), now.getMonth(), 0));
-    return { start: first, end: last, label: monthName(first), tag: dayKey(first).slice(0, 7) };
+    return { start: first, end: last, label: monthName(first), tag: monthKey(first) };
   }
   if (!from || !to || from > to) return null;
   return { start: startOfDay(from), end: endOfDay(to), label: `Del ${shortDate(from)} al ${shortDate(to)}`, tag: `${dayKey(from)}_a_${dayKey(to)}` };
 };
 
 const ESTADOS = [EstadoEnvio.EnCamino, EstadoEnvio.EnEntrega, EstadoEnvio.Entregado];
-const ABONOS = [AbonoEn.Efectivo, AbonoEn.Transferencia, AbonoEn.CuentaCorriente];
 const PAGOS = [PagoEn.Origen, PagoEn.Destino];
 
 type Filters = {
@@ -224,7 +219,7 @@ export const exportEmpleadoMes = async (empleado: string, month: Date) => {
   const lastDay = endOfDay(new Date(month.getFullYear(), month.getMonth() + 1, 0));
   const end = lastDay > now ? now : lastDay;
   const name = start.toLocaleString('es-AR', { month: 'long', year: 'numeric' });
-  const range: Range = { start, end, label: end === now ? `${name} (hasta hoy)` : name, tag: dayKey(start).slice(0, 7) };
+  const range: Range = { start, end, label: end === now ? `${name} (hasta hoy)` : name, tag: monthKey(start) };
   const filters: Filters = { ...NO_FILTERS, empleado };
   const items = applyFilters(await getEncomiendasByDateRange(start, end), filters);
   if (items.length) await exportToExcel(buildSheets(items, range, filters), fileNameFor(range, filters));

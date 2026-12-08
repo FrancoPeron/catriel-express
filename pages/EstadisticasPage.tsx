@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+// Estadísticas (solo administradores): lo cobrado hoy y en el mes por forma de pago, y el exportador a Excel.
+import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { Text } from '../components/Typography';
 import ExportPanel from '../components/ExportPanel';
+import { money, startOfMonth } from '../utils/format';
 import { ResumenCobros, getResumenCobros, summarizeCobros } from '../services/encomiendaService';
 import { Button, Icon, IconName, LoadingView, colors, styles } from '../components/native';
 
-const money = (value: number) => `$${value.toLocaleString('es-AR')}`;
 
 type Summary = ResumenCobros;
 
@@ -38,10 +39,9 @@ const EstadisticasPage = () => {
       // Los totales los suma el servidor: unas pocas lecturas en vez de una por encomienda del mes.
       const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const startOfTomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
       const [today, month] = await Promise.all([
         getResumenCobros(startOfToday, startOfTomorrow),
-        getResumenCobros(startOfMonth, startOfTomorrow),
+        getResumenCobros(startOfMonth(now), startOfTomorrow),
       ]);
       setTodaySummary(today);
       setMonthSummary(month);

@@ -1,4 +1,4 @@
-
+// Tipos de datos que se guardan en Firestore (colecciones encomiendas y users).
 import type { Timestamp } from 'firebase/firestore';
 
 export enum EstadoEnvio {
@@ -9,27 +9,29 @@ export enum EstadoEnvio {
 }
 
 export enum PagoEn {
-    Origen = 'Origen',
-    Destino = 'Destino',
+  Origen = 'Origen',
+  Destino = 'Destino',
 }
 
 export enum AbonoEn {
-    Efectivo = 'Efectivo',
-    Transferencia = 'Transferencia',
-    CuentaCorriente = 'Cuenta Corriente',
+  Efectivo = 'Efectivo',
+  Transferencia = 'Transferencia',
+  CuentaCorriente = 'Cuenta Corriente',
 }
 
+/** Las formas de pago en el orden en que se muestran. */
+export const ABONOS = [AbonoEn.Efectivo, AbonoEn.Transferencia, AbonoEn.CuentaCorriente];
 
 export interface Firma {
-    // Imagen de la firma. En las firmas nuevas va vacía: la imagen está aparte, en
-    // encomiendas/{id}/firmas/{entrega|recibo}, para que las listas no bajen imágenes.
-    dataUrl: string;
-    aclaracion: string;
-    fecha: string; // ISO string
-    separada?: boolean; // true = la imagen está guardada aparte
-    // Solo en el dispositivo: la imagen está en el servidor, dentro de la encomienda, pero no se descargó
-    // (listas rápidas y copia guardada). Una firma así nunca se vuelve a escribir.
-    sinImagen?: boolean;
+  // Imagen de la firma. En las firmas nuevas va vacía: la imagen está aparte, en
+  // encomiendas/{id}/firmas/{entrega|recibo}, para que las listas no bajen imágenes.
+  dataUrl: string;
+  aclaracion: string;
+  fecha: string; // Fecha y hora en formato ISO
+  separada?: boolean; // true = la imagen está guardada aparte
+  // Solo en el dispositivo: la imagen está en el servidor, dentro de la encomienda, pero no se descargó
+  // (listas rápidas y copia guardada). Una firma así nunca se vuelve a escribir.
+  sinImagen?: boolean;
 }
 
 export interface Encomienda {
@@ -53,23 +55,23 @@ export interface Encomienda {
 
   // Detalles
   observaciones: string;
-  
+
   // Pago
   pagoEn: PagoEn;
   abonoEn: AbonoEn;
   precio: number;
 
-  // Tracking
+  // Seguimiento
   estado: EstadoEnvio;
-  recibioUsuario: string; // User who created it
-  entregoUsuario?: string; // User who delivered it
+  recibioUsuario: string; // Quién la cargó (nombre de la cuenta o, si no tiene, el mail)
+  entregoUsuario?: string; // Quién la entregó
   fechaEntrega?: Timestamp; // Cuándo se entregó: ordena y agrupa la pestaña "Entregados"
 
   // Firmas
   firmaEntrega?: Firma;
   firmaRecibo?: Firma;
 
-  // For offline functionality
+  // Cargada sin conexión: todavía no está en el servidor
   isOffline?: boolean;
 }
 

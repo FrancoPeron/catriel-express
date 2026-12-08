@@ -1,14 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+// Empleados (solo administradores): cuánto recibió y entregó cada uno hoy o en el mes, su Excel del mes
+// y la gestión de usuarios (rol, bloqueo y baja).
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { Text } from '../components/Typography';
 import { Encomienda, UserProfile } from '../types';
 import { getEncomiendasByDateRange } from '../services/encomiendaService';
 import { getAllUsers, softDeleteUser, toggleUserBlockStatus, updateUserRole } from '../services/userService';
 import { useAuth } from '../hooks/useAuth';
+import { money, startOfMonth } from '../utils/format';
 import { AppModal, Avatar, Button, Divider, Icon, LoadingView, colors, confirmAction, showAlert, styles } from '../components/native';
 import { EmpleadoExcelModal, Period, PeriodSwitch, SummaryCard } from '../components/StatsWidgets';
 
-const money = (value: number) => `$${value.toLocaleString('es-AR')}`;
 
 type WorkerStat = { name: string; received: number; receivedAmount: number; delivered: number };
 
@@ -186,8 +188,7 @@ const EmpleadosPage = () => {
     setLoadError(false);
     try {
       const now = new Date();
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-      setMonthEncomiendas(await getEncomiendasByDateRange(startOfMonth, now));
+      setMonthEncomiendas(await getEncomiendasByDateRange(startOfMonth(now), now));
     } catch (error) {
       console.error('Error al cargar estadísticas de empleados:', error);
       setLoadError(true);

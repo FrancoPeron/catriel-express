@@ -1,3 +1,5 @@
+// Usuarios (colección users): alta automática al primer ingreso, lista para Empleados y cambios de rol,
+// bloqueo y baja (la baja es lógica: se marca isDeleted y no se borra el registro).
 import type { User } from 'firebase/auth';
 import {
   collection,
@@ -41,11 +43,6 @@ export const handleUserProfileCreation = async (user: User, adminEmails: string[
     return { ...profile, role: 'Admin' };
   }
   return profile;
-};
-
-export const getUserProfile = async (uid: string): Promise<UserProfile | null> => {
-  const snapshot = await getDoc(doc(db, 'users', uid));
-  return snapshot.exists() ? snapshot.data() as UserProfile : null;
 };
 
 export const getAllUsers = async (): Promise<UserProfile[]> => {
