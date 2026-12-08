@@ -22,6 +22,7 @@ type TabPageProps = {
   header?: React.ReactNode;
   onEdit: (item: Encomienda) => void;
   onChanged: () => void;
+  onStatusChanged: (estado: EstadoEnvio) => void;
   onPage: (page: number) => void;
   onHeight: (height: number) => void;
   width?: number;
@@ -45,7 +46,7 @@ const PageArrow = ({ icon, label, disabled, onPress }: { icon: IconName; label: 
 );
 
 // Una pestaña del carrusel. Está memorizada: al deslizar o cambiar de pestaña no se vuelve a armar.
-const TabPage = React.memo(({ items, page, pending, hidden, header, onEdit, onChanged, onPage, onHeight, width, ignorePress, monthSeparators, filterIcons }: TabPageProps) => {
+const TabPage = React.memo(({ items, page, pending, hidden, header, onEdit, onChanged, onStatusChanged, onPage, onHeight, width, ignorePress, monthSeparators, filterIcons }: TabPageProps) => {
   const pageCount = Math.ceil(items.length / ITEMS_PER_PAGE);
   const current = Math.min(page, Math.max(pageCount, 1));
   const visible = useMemo(() => items.slice((current - 1) * ITEMS_PER_PAGE, current * ITEMS_PER_PAGE), [items, current]);
@@ -64,7 +65,7 @@ const TabPage = React.memo(({ items, page, pending, hidden, header, onEdit, onCh
             ))}
           </View>
         )
-        : hidden ? null : <EncomiendaList encomiendas={visible} onEdit={onEdit} onDeleteSuccess={onChanged} onUpdateSuccess={onChanged} ignorePress={ignorePress} monthSeparators={monthSeparators} filterIcons={filterIcons} />}
+        : hidden ? null : <EncomiendaList encomiendas={visible} onEdit={onEdit} onDeleteSuccess={onChanged} onUpdateSuccess={onChanged} onStatusChanged={onStatusChanged} ignorePress={ignorePress} monthSeparators={monthSeparators} filterIcons={filterIcons} />}
       {!pending && pageCount > 1 && (
         // Una sola cápsula: ‹  Página 2 de 83  ›. Entra en una fila aun en el celular más angosto.
         <View style={dashboardStyles.pagination}>
@@ -411,6 +412,12 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
   const reloadRef = useRef(reloadData);
   reloadRef.current = reloadData;
   const onChanged = useCallback(() => { void reloadRef.current(); }, []);
+  // Al cambiar el estado de una encomienda se pasa a la pestaña de ese estado (las entregadas, al mes actual,
+  // que es donde quedan las que se entregan hoy).
+  const onStatusChanged = useCallback((estado: EstadoEnvio) => {
+    if (estado === EstadoEnvio.Entregado) setDeliveredMonth(currentMonth);
+    setFilterEstado(estado);
+  }, [currentMonth]);
 
   // Al cambiar de pestaña o de página, la lista vuelve arriba (si no, se queda a mitad de la anterior).
   const firstScroll = useRef(true);
@@ -592,6 +599,7 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
                   onEdit={openEditForm}
                   onDeleteSuccess={() => { refreshRemote(); void reloadData(); }}
                   onUpdateSuccess={() => { refreshRemote(); void reloadData(); }}
+                  onStatusChanged={onStatusChanged}
                 />
               )}
             </View>
@@ -605,6 +613,7 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
               hidden={!!remote && !searchResults.length}
               onEdit={openEditForm}
               onChanged={onChanged}
+              onStatusChanged={onStatusChanged}
               onPage={setCurrentPage}
               onHeight={noopHeight}
               ignorePress={neverIgnore}
@@ -631,6 +640,7 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
                     header={tab.value === EstadoEnvio.Entregado ? monthHeader : undefined}
                     onEdit={openEditForm}
                     onChanged={onChanged}
+                    onStatusChanged={onStatusChanged}
                     onPage={setCurrentPage}
                     onHeight={heightSetters[tab.value]}
                     ignorePress={ignorePress}

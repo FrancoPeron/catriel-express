@@ -17,6 +17,8 @@ type Props = {
   onEdit: (encomienda: Encomienda) => void;
   onDeleteSuccess: () => void;
   onUpdateSuccess: () => void;
+  /** Después de cambiar el estado (o entregar): la pantalla pasa a la pestaña de ese estado. */
+  onStatusChanged?: (estado: EstadoEnvio) => void;
   // true justo después de deslizar entre pestañas: ese toque no abre la tarjeta.
   ignorePress?: () => boolean;
   // Separa las tarjetas con una línea y el nombre del mes cuando cambia el mes de la fecha.
@@ -73,7 +75,7 @@ const DetailGrid = ({ columns, children }: { columns: number; children: React.Re
   );
 };
 
-const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess, ignorePress, monthSeparators = false, filterIcons }: Props) => {
+const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess, onStatusChanged, ignorePress, monthSeparators = false, filterIcons }: Props) => {
   const { user, isAdmin } = useAuth();
   const { width } = useWindowDimensions();
   const isPhone = width < 600;
@@ -99,6 +101,7 @@ const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess,
       await updateEncomiendaStatus(item.id!, status, user?.displayName || user?.email || 'Desconocido');
       setSelected(null);
       onUpdateSuccess();
+      onStatusChanged?.(status);
     } catch (error) {
       console.error('Error al actualizar el estado:', error);
       showAlert('Error', 'No se pudo actualizar el estado.');
@@ -191,6 +194,7 @@ const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess,
       };
       setDelivery(null);
       onUpdateSuccess();
+      onStatusChanged?.(EstadoEnvio.Entregado);
       if (await confirmAction('Entrega confirmada', '¿Querés compartir o descargar el comprobante ahora?')) {
         await handleShare(completed);
       }
