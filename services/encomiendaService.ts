@@ -591,6 +591,8 @@ export const getEncomiendasByMonth = async (month: string): Promise<Encomienda[]
 // No se guarda en el dispositivo: llenaba el almacenamiento del teléfono.
 const rangeMemo = new Map<string, { at: number; items: Promise<Encomienda[]> }>();
 const RANGE_MEMO_MS = 5 * 60 * 1000;
+/** Olvida lo guardado para que la próxima consulta lea de nuevo (al recargar una sección). */
+export const forgetEncomiendasByDateRange = () => rangeMemo.clear();
 export const getEncomiendasByDateRange = async (start: Date, end: Date): Promise<Encomienda[]> => {
   // "Hasta ahora" (Estadísticas y Empleados piden el mes hasta este momento) cuenta como la misma consulta.
   const untilNow = Math.abs(Date.now() - end.getTime()) < RANGE_MEMO_MS;

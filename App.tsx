@@ -12,7 +12,7 @@ import DashboardPage, { DashboardHandle } from './pages/DashboardPage';
 import EstadisticasPage from './pages/EstadisticasPage';
 import EmpleadosPage from './pages/EmpleadosPage';
 import LoginPage from './pages/LoginPage';
-import { syncOfflineChanges } from './services/encomiendaService';
+import { forgetEncomiendasByDateRange, syncOfflineChanges } from './services/encomiendaService';
 import { emulatorHost } from './emulatorConfig';
 import { Avatar, Icon, IconName, LoadingView, colors, confirmAction, showAlert } from './components/native';
 
@@ -123,7 +123,13 @@ const AppContent = () => {
     }
   };
 
+  // Tocar la sección en la que ya se está la recarga: se vuelve a montar y lee los datos de nuevo.
+  const [reloads, setReloads] = useState<Record<Page, number>>({ dashboard: 0, statistics: 0, employees: 0 });
   const openPage = (page: Page) => {
+    if (page === currentPage && page !== 'dashboard') {
+      forgetEncomiendasByDateRange();
+      setReloads(current => ({ ...current, [page]: current[page] + 1 }));
+    }
     setOpenedPages(pages => (pages.includes(page) ? pages : [...pages, page]));
     setCurrentPage(page);
   };
@@ -188,12 +194,12 @@ const AppContent = () => {
       </View>
       {isAdmin && openedPages.includes('statistics') && (
         <View style={{ flex: 1, display: currentPage === 'statistics' ? 'flex' : 'none' }}>
-          <EstadisticasPage />
+          <EstadisticasPage key={reloads.statistics} />
         </View>
       )}
       {isAdmin && openedPages.includes('employees') && (
         <View style={{ flex: 1, display: currentPage === 'employees' ? 'flex' : 'none' }}>
-          <EmpleadosPage />
+          <EmpleadosPage key={reloads.employees} />
         </View>
       )}
       {compactHeader && !keyboardOpen && (
