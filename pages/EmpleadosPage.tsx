@@ -1,16 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { Text } from '../components/Typography';
 import { Encomienda, UserProfile } from '../types';
 import { getEncomiendasByDateRange } from '../services/encomiendaService';
 import { getAllUsers, softDeleteUser, toggleUserBlockStatus, updateUserRole } from '../services/userService';
 import { useAuth } from '../hooks/useAuth';
-import { AppModal, Avatar, Button, ChipGroup, Divider, Icon, IconName, LoadingView, colors, confirmAction, showAlert, styles } from '../components/native';
-import { exportEmpleadoMes } from '../components/ExportPanel';
+import { AppModal, Avatar, Button, Divider, Icon, LoadingView, colors, confirmAction, showAlert, styles } from '../components/native';
+import { EmpleadoExcelModal, Period, PeriodSwitch, SummaryCard } from '../components/StatsWidgets';
 
 const money = (value: number) => `$${value.toLocaleString('es-AR')}`;
 
-type Period = 'today' | 'month';
 type WorkerStat = { name: string; received: number; receivedAmount: number; delivered: number };
 
 // Agrupa por nombre de trabajador: quién recibió (cargó) cada encomienda y quién la entregó.
@@ -31,87 +30,11 @@ const summarizeWorkers = (items: Encomienda[]): WorkerStat[] => {
   return [...map.values()].sort((a, b) => (b.received + b.delivered) - (a.received + a.delivered) || a.name.localeCompare(b.name));
 };
 
-const SummaryCard = ({ title, value, icon, accent }: { title: string; value: string | number; icon: IconName; accent: string }) => (
-  // Número arriba con el ícono al costado y el título debajo a todo el ancho: entra sin cortarse en pantallas angostas.
-  <View style={[styles.card, { flex: 1, minWidth: '30%', borderLeftWidth: 4, borderLeftColor: accent, paddingVertical: 10, paddingHorizontal: 12 }]}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-      <Text style={{ color: colors.text, fontSize: 22, fontWeight: '800' }} numberOfLines={1}>{value}</Text>
-      <Icon name={icon} size={18} color={accent} />
-    </View>
-    <Text style={{ color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 2 }} numberOfLines={2}>{title}</Text>
-  </View>
-);
-
 const WorkerBar = ({ value, max, color }: { value: number; max: number; color: string }) => (
   <View style={{ height: 6, borderRadius: 3, backgroundColor: '#eef2f6', overflow: 'hidden' }}>
     <View style={{ width: `${max ? (value / max) * 100 : 0}%`, height: '100%', borderRadius: 3, backgroundColor: color }} />
   </View>
 );
-
-const PeriodSwitch = ({ period, onChange }: { period: Period; onChange: (period: Period) => void }) => {
-  const periods: { key: Period; label: string }[] = [{ key: 'today', label: 'Hoy' }, { key: 'month', label: 'Este mes' }];
-  return (
-    <View style={{ flexDirection: 'row', padding: 3, borderRadius: 10, backgroundColor: '#e2e8f0', alignSelf: 'flex-start' }}>
-      {periods.map(option => {
-        const active = option.key === period;
-        return (
-          <Pressable
-            key={option.key}
-            onPress={() => onChange(option.key)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            style={{ paddingHorizontal: 16, paddingVertical: 7, borderRadius: 8, backgroundColor: active ? colors.surface : 'transparent' }}
-          >
-            <Text style={{ fontSize: 13, fontWeight: '700', color: active ? colors.text : colors.muted }}>{option.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-};
-
-// Últimos 12 meses para elegir de cuál bajar el Excel del empleado.
-const lastMonths = () => {
-  const now = new Date();
-  return Array.from({ length: 12 }, (_, index) => {
-    const month = new Date(now.getFullYear(), now.getMonth() - index, 1);
-    const label = month.toLocaleString('es-AR', { month: 'long', year: 'numeric' });
-    return { label: label.charAt(0).toUpperCase() + label.slice(1), value: `${month.getFullYear()}-${month.getMonth()}` };
-  });
-};
-
-const EmpleadoExcelModal = ({ empleado, onClose }: { empleado: string | null; onClose: () => void }) => {
-  const months = useMemo(lastMonths, []);
-  const [month, setMonth] = useState(months[0].value);
-  const [exporting, setExporting] = useState(false);
-  useEffect(() => { if (empleado) setMonth(months[0].value); }, [empleado, months]);
-
-  const download = async () => {
-    if (!empleado) return;
-    const [year, monthIndex] = month.split('-').map(Number);
-    setExporting(true);
-    try {
-      const count = await exportEmpleadoMes(empleado, new Date(year, monthIndex, 1));
-      if (!count) showAlert('Sin encomiendas', `${empleado} no recibió ni entregó encomiendas en ese mes.`);
-      else onClose();
-    } catch (error) {
-      console.error('Error al exportar el Excel del empleado:', error);
-      showAlert('Error', 'No se pudo generar el archivo Excel.');
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  return (
-    <AppModal visible={!!empleado} title={`Excel de ${empleado ?? ''}`} onClose={onClose}>
-      <View style={{ gap: 14 }}>
-        <Text style={styles.muted}>Las encomiendas que recibió o entregó en el mes, con todas las columnas y la hoja de resumen.</Text>
-        <ChipGroup label="Mes" value={month} options={months} onChange={setMonth} />
-        <Button title={exporting ? 'Generando...' : Platform.OS === 'web' ? 'Descargar Excel' : 'Compartir Excel'} icon="download-outline" disabled={exporting} onPress={() => void download()} />
-      </View>
-    </AppModal>
-  );
-};
 
 const WorkerStats = ({ workers }: { workers: WorkerStat[] }) => {
   const [excelFor, setExcelFor] = useState<string | null>(null);

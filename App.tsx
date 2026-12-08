@@ -1,6 +1,6 @@
 import NetInfo from '@react-native-community/netinfo';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Keyboard, Modal, Platform, Pressable, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './components/Typography';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -11,12 +11,13 @@ import { AuthProvider, useAuth } from './hooks/useAuth';
 import DashboardPage, { DashboardHandle } from './pages/DashboardPage';
 import EstadisticasPage from './pages/EstadisticasPage';
 import EmpleadosPage from './pages/EmpleadosPage';
+import PerfilPage from './pages/PerfilPage';
 import LoginPage from './pages/LoginPage';
 import { forgetEncomiendasByDateRange, syncOfflineChanges } from './services/encomiendaService';
 import { emulatorHost } from './emulatorConfig';
 import { Avatar, Icon, IconName, LoadingView, colors, confirmAction, showAlert } from './components/native';
 
-type Page = 'dashboard' | 'statistics' | 'employees';
+type Page = 'dashboard' | 'statistics' | 'employees' | 'profile';
 
 const PAGES: { key: Page; icon: IconName; label: string; adminOnly: boolean }[] = [
   { key: 'dashboard', icon: 'cube-outline', label: 'Encomiendas', adminOnly: false },
@@ -57,7 +58,6 @@ const AppContent = () => {
   const [openedPages, setOpenedPages] = useState<Page[]>(['dashboard']);
   const [isOffline, setIsOffline] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const isSyncingRef = useRef(false);
   const dashboardRef = useRef<DashboardHandle>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -124,7 +124,7 @@ const AppContent = () => {
   };
 
   // Tocar la sección en la que ya se está la recarga: se vuelve a montar y lee los datos de nuevo.
-  const [reloads, setReloads] = useState<Record<Page, number>>({ dashboard: 0, statistics: 0, employees: 0 });
+  const [reloads, setReloads] = useState<Record<Page, number>>({ dashboard: 0, statistics: 0, employees: 0, profile: 0 });
   const openPage = (page: Page) => {
     if (page === currentPage && page !== 'dashboard') {
       forgetEncomiendasByDateRange();
@@ -180,7 +180,7 @@ const AppContent = () => {
         )}
         {/* En el celular el perfil está en la barra inferior. */}
         {!compactHeader && (
-          <Pressable onPress={() => setProfileOpen(true)} style={appStyles.profileButton} accessibilityRole="button" accessibilityLabel="Abrir perfil de usuario">
+          <Pressable onPress={() => openPage('profile')} style={appStyles.profileButton} accessibilityRole="button" accessibilityLabel="Abrir perfil de usuario">
             <Avatar name={userProfile.displayName} photoURL={userProfile.photoURL} size={36} />
             <View style={appStyles.profileCopy}>
               <Text style={appStyles.profileName} numberOfLines={1}>{userProfile.displayName}</Text>
@@ -202,51 +202,34 @@ const AppContent = () => {
           <EmpleadosPage key={reloads.employees} />
         </View>
       )}
+      {/* Mi perfil: datos del usuario, sus estadísticas y, para administradores, los accesos a las otras secciones. */}
+      {openedPages.includes('profile') && (
+        <View style={{ flex: 1, display: currentPage === 'profile' ? 'flex' : 'none' }}>
+          <PerfilPage
+            key={reloads.profile}
+            links={isAdmin ? visiblePages.filter(page => page.key !== 'dashboard') : []}
+            onOpenLink={key => openPage(key as Page)}
+            onLogout={() => void handleLogout()}
+          />
+        </View>
+      )}
       {compactHeader && !keyboardOpen && (
         <View style={[appStyles.bottomDock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         <View style={appStyles.bottomBar} accessibilityRole="tablist">
           {/* Casa de trazo fino (Feather), más minimalista que la de Ionicons. */}
-          <BottomTab label="Inicio" active={currentPage === 'dashboard' && !profileOpen} onPress={goHome}>
-            <Feather name="home" size={21} color={currentPage === 'dashboard' && !profileOpen ? colors.primaryDark : colors.muted} />
+          <BottomTab label="Inicio" active={currentPage === 'dashboard'} onPress={goHome}>
+            <Feather name="home" size={21} color={currentPage === 'dashboard' ? colors.primaryDark : colors.muted} />
           </BottomTab>
           <BottomTab icon="search" label="Buscar" active={false} onPress={() => runOnDashboard(dashboard => dashboard.focusSearch())} />
           <BottomTab icon="add" iconSize={30} label="Nueva" active={false} onPress={() => runOnDashboard(dashboard => dashboard.openNew())} />
-          <BottomTab label="Perfil" active={currentPage !== 'dashboard' || profileOpen} onPress={() => setProfileOpen(true)}>
-            <View style={[appStyles.bottomAvatar, (currentPage !== 'dashboard' || profileOpen) && appStyles.bottomAvatarActive]}>
+          <BottomTab label="Perfil" active={currentPage !== 'dashboard'} onPress={() => openPage('profile')}>
+            <View style={[appStyles.bottomAvatar, currentPage !== 'dashboard' && appStyles.bottomAvatarActive]}>
               <Avatar name={userProfile.displayName} photoURL={userProfile.photoURL} size={22} />
             </View>
           </BottomTab>
         </View>
         </View>
       )}
-      <Modal visible={profileOpen} transparent animationType="fade" onRequestClose={() => setProfileOpen(false)}>
-        <Pressable style={appStyles.profileOverlay} onPress={() => setProfileOpen(false)}>
-          <Pressable style={appStyles.profileDialog} onPress={event => event.stopPropagation()}>
-            <View style={appStyles.profileDetails}>
-              <Avatar name={userProfile.displayName} photoURL={userProfile.photoURL} size={68} />
-              <Text style={appStyles.profileDialogName}>{userProfile.displayName}</Text>
-              <Text style={appStyles.profileDialogEmail}>{userProfile.email || user?.email}</Text>
-              <Text style={appStyles.profileDialogRole}>{userProfile.role}</Text>
-            </View>
-            {/* En el celular no hay pestañas: desde acá se va a Estadísticas y Empleados (Encomiendas ya está en Inicio). */}
-            {isAdmin && visiblePages.filter(page => page.key !== 'dashboard').map(page => (
-              <Pressable
-                key={page.key}
-                onPress={() => { openPage(page.key); setProfileOpen(false); }}
-                style={appStyles.profileAction}
-              >
-                <Icon name={page.icon} size={20} color={colors.text} />
-                <Text style={appStyles.profileActionText}>{page.label}</Text>
-                <Icon name="chevron-forward" size={18} color={colors.muted} />
-              </Pressable>
-            ))}
-            <Pressable onPress={() => void handleLogout()} style={appStyles.profileAction}>
-              <Icon name="log-out-outline" size={20} color={colors.red} />
-              <Text style={[appStyles.profileActionText, { color: colors.red }]}>Cerrar sesión</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
     </SafeAreaView>
   );
 };
@@ -290,14 +273,6 @@ const appStyles = StyleSheet.create({
   profileCopy: { maxWidth: 150 },
   profileName: { color: colors.text, fontSize: 14, fontWeight: '700' },
   profileRole: { color: colors.muted, fontSize: 12 },
-  profileOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20, backgroundColor: 'rgba(15, 23, 42, 0.35)' },
-  profileDialog: { width: '100%', maxWidth: 360, borderRadius: 18, padding: 20, backgroundColor: colors.surface, gap: 6, elevation: 8, shadowColor: '#0f172a', shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 8 } },
-  profileDetails: { alignItems: 'center', paddingVertical: 12, gap: 6 },
-  profileDialogName: { color: colors.text, fontSize: 18, fontWeight: '800', marginTop: 8 },
-  profileDialogEmail: { color: colors.muted, fontSize: 14 },
-  profileDialogRole: { color: colors.primaryDark, backgroundColor: colors.primaryLight, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden', fontSize: 12, fontWeight: '700', marginTop: 2 },
-  profileAction: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: '#e5e7eb' },
-  profileActionText: { flex: 1, color: colors.text, fontSize: 15, fontWeight: '700' },
   emulatorBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: '#fde68a' },
   emulatorText: { color: '#141414', fontSize: 13, fontWeight: '700' },
   offlineBanner: { backgroundColor: '#dc2626', padding: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
