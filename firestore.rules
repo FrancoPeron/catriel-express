@@ -1,0 +1,84 @@
+rules_version = '2';
+
+// Reglas de seguridad de Catriel Express.
+// - Solo entra gente con sesión iniciada y con perfil activo (no bloqueado ni dado de baja).
+// - Cualquier empleado crea encomiendas, cambia su estado y las entrega (otro puede cerrarla).
+// - Una encomienda ya entregada solo la editan o eliminan los administradores.
+// - Los roles y bloqueos de usuarios solo los cambian los administradores.
+// Todo lo que no está acá queda cerrado.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Debe coincidir con ADMIN_EMAILS en services/userService.ts.
+    function adminEmail() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['francomatiasperon@gmail.com'];
+    }
+
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasProfile() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function active() {
+      return adminEmail()
+        || (hasProfile() && profile().get('isBlocked', false) != true && profile().get('isDeleted', false) != true);
+    }
+
+    function isAdmin() {
+      return adminEmail() || (active() && profile().role == 'Admin');
+    }
+
+    // ---- Usuarios ----
+    match /users/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || active();
+
+      // Al primer ingreso cada uno crea su propio perfil, como Empleado (o Admin si es un correo de administrador).
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.isBlocked == false
+        && request.resource.data.isDeleted == false
+        && (request.resource.data.role == 'Empleado' || (request.resource.data.role == 'Admin' && adminEmail()));
+
+      // Los administradores cambian rol, bloqueo y baja. Cada uno puede actualizar sus propios datos
+      // sin tocar esos campos (y un correo de administrador puede subirse a Admin).
+      allow update: if isAdmin()
+        || (signedIn() && request.auth.uid == uid
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid', 'isBlocked', 'isDeleted'])
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])
+                || (request.resource.data.role == 'Admin' && adminEmail())));
+
+      allow delete: if false;
+    }
+
+    // ---- Encomiendas ----
+    match /encomiendas/{id} {
+      allow read, create: if active();
+
+      // Mientras no esté entregada la puede modificar cualquier empleado (incluido marcarla como entregada).
+      allow update: if active() && (resource.data.estado != 'Entregado' || isAdmin());
+
+      allow delete: if active() && (resource.data.estado != 'Entregado' || isAdmin());
+
+      // Las firmas se guardan aparte para no pesar en los listados.
+      match /firmas/{tipo} {
+        allow read, write: if active();
+      }
+    }
+
+    // Número de comprobante correlativo: solo puede avanzar.
+    match /contadores/encomiendas {
+      allow read: if active();
+      allow create: if active() && request.resource.data.ultimo is int;
+      allow update: if active() && request.resource.data.ultimo is int && request.resource.data.ultimo > resource.data.ultimo;
+    }
+  }
+}
