@@ -1,41 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { Text } from '../components/Typography';
 import DateInput from '../components/DateInput';
-import { Encomienda, AbonoEn } from '../types';
-import { getEncomiendasByDateRange } from '../services/encomiendaService';
+import { ResumenCobros, getEncomiendasByDateRange, getResumenCobros, summarizeCobros } from '../services/encomiendaService';
 import { exportToExcel } from '../services/excelService';
 import { Button, Icon, IconName, LoadingView, colors, showAlert, styles } from '../components/native';
 
 const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const money = (value: number) => `$${value.toLocaleString('es-AR')}`;
 
-type Summary = {
-  total: number;
-  count: number;
-  cash: number;
-  cashCount: number;
-  transfer: number;
-  transferCount: number;
-  account: number;
-  accountCount: number;
-};
-
-const summarize = (items: Encomienda[]): Summary => {
-  const cash = items.filter(item => item.abonoEn === AbonoEn.Efectivo);
-  const transfer = items.filter(item => item.abonoEn === AbonoEn.Transferencia);
-  const account = items.filter(item => item.abonoEn === AbonoEn.CuentaCorriente);
-  return {
-    total: items.reduce((total, item) => total + (Number(item.precio) || 0), 0),
-    count: items.length,
-    cash: cash.reduce((total, item) => total + (Number(item.precio) || 0), 0),
-    cashCount: cash.length,
-    transfer: transfer.reduce((total, item) => total + (Number(item.precio) || 0), 0),
-    transferCount: transfer.length,
-    account: account.reduce((total, item) => total + (Number(item.precio) || 0), 0),
-    accountCount: account.length,
-  };
-};
+type Summary = ResumenCobros;
 
 const StatCard = ({ title, value, detail, icon }: { title: string; value: string | number; detail: string; icon: IconName }) => (
   <View style={[styles.card, { flex: 1, minWidth: '44%', borderLeftWidth: 4, borderLeftColor: colors.primary }]}>
@@ -51,7 +25,9 @@ const StatCard = ({ title, value, detail, icon }: { title: string; value: string
 );
 
 const EstadisticasPage = () => {
-  const [monthEncomiendas, setMonthEncomiendas] = useState<Encomienda[]>([]);
+  const emptySummary = summarizeCobros([]);
+  const [todaySummary, setTodaySummary] = useState<Summary>(emptySummary);
+  const [monthSummary, setMonthSummary] = useState<Summary>(emptySummary);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -63,8 +39,16 @@ const EstadisticasPage = () => {
     setLoadError(false);
     try {
       const now = new Date();
+      // Los totales los suma el servidor: unas pocas lecturas en vez de una por encomienda del mes.
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const startOfTomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-      setMonthEncomiendas(await getEncomiendasByDateRange(startOfMonth, now));
+      const [today, month] = await Promise.all([
+        getResumenCobros(startOfToday, startOfTomorrow),
+        getResumenCobros(startOfMonth, startOfTomorrow),
+      ]);
+      setTodaySummary(today);
+      setMonthSummary(month);
     } catch (error) {
       console.error('Error al cargar estadísticas:', error);
       setLoadError(true);
@@ -76,17 +60,13 @@ const EstadisticasPage = () => {
 
   useEffect(() => { void loadEncomiendas(); }, [loadEncomiendas]);
 
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const todaySummary = useMemo(() => summarize(monthEncomiendas.filter(item => item.fechaCreacion.toDate() >= startOfToday)), [monthEncomiendas]);
-  const monthSummary = useMemo(() => summarize(monthEncomiendas.filter(item => item.fechaCreacion.toDate() >= startOfMonth)), [monthEncomiendas]);
 
   const exportSummary = async () => {
     if (startDate && endDate && startDate > endDate) {
       showAlert('Rango de fechas inválido', 'La fecha inicial debe ser anterior o igual a la fecha final.');
       return;
     }
+    const now = new Date();
     let start: Date;
     let end: Date;
     let fileName: string;

@@ -2,11 +2,13 @@ import NetInfo from '@react-native-community/netinfo';
 import { Platform } from 'react-native';
 import {
   collection,
+  count,
   deleteDoc,
   doc,
   getDoc,
   setDoc,
   DocumentData,
+  getAggregateFromServer,
   getDocs,
   onSnapshot,
   Unsubscribe,
@@ -15,7 +17,9 @@ import {
   query,
   QueryConstraint,
   QueryDocumentSnapshot,
+  runTransaction,
   startAfter,
+  sum,
   Timestamp,
   updateDoc,
   where,
@@ -23,7 +27,7 @@ import {
 import { db } from '../firebase';
 import offlineStorage from './offlineStorage';
 import { RestQuery, runRestQuery } from './firestoreRest';
-import { Encomienda, EstadoEnvio, Firma } from '../types';
+import { AbonoEn, Encomienda, EstadoEnvio, Firma } from '../types';
 
 const encomiendasCollection = collection(db, 'encomiendas');
 const OFFLINE_QUEUE_KEY = 'offline-encomiendas-queue';
@@ -553,6 +557,48 @@ export const getEncomiendasByDateRange = async (start: Date, end: Date): Promise
   return items;
 };
 
+// Totales de cobro de un período, calculados por el servidor: cuesta 1 lectura cada 1000 encomiendas
+// (en vez de 1 por encomienda). Si falta el índice o algo falla, se calculan con la lista como antes.
+export type ResumenCobros = {
+  total: number; count: number;
+  cash: number; cashCount: number;
+  transfer: number; transferCount: number;
+  account: number; accountCount: number;
+};
+export const summarizeCobros = (items: Encomienda[]): ResumenCobros => {
+  const add = (list: Encomienda[]) => list.reduce((total, item) => total + (Number(item.precio) || 0), 0);
+  const by = (abono: AbonoEn) => items.filter(item => item.abonoEn === abono);
+  return {
+    total: add(items), count: items.length,
+    cash: add(by(AbonoEn.Efectivo)), cashCount: by(AbonoEn.Efectivo).length,
+    transfer: add(by(AbonoEn.Transferencia)), transferCount: by(AbonoEn.Transferencia).length,
+    account: add(by(AbonoEn.CuentaCorriente)), accountCount: by(AbonoEn.CuentaCorriente).length,
+  };
+};
+export const getResumenCobros = async (start: Date, end: Date): Promise<ResumenCobros> => {
+  const range = [where('fechaCreacion', '>=', Timestamp.fromDate(start)), where('fechaCreacion', '<', Timestamp.fromDate(end))];
+  const totals = async (abono?: AbonoEn) => {
+    const constraints = abono ? [where('abonoEn', '==', abono), ...range] : range;
+    const snapshot = await getAggregateFromServer(query(encomiendasCollection, ...constraints), { count: count(), total: sum('precio') });
+    const data = snapshot.data();
+    return { count: Number(data.count) || 0, total: Number(data.total) || 0 };
+  };
+  try {
+    const [all, cash, transfer, account] = await Promise.all([
+      totals(), totals(AbonoEn.Efectivo), totals(AbonoEn.Transferencia), totals(AbonoEn.CuentaCorriente),
+    ]);
+    return {
+      total: all.total, count: all.count,
+      cash: cash.total, cashCount: cash.count,
+      transfer: transfer.total, transferCount: transfer.count,
+      account: account.total, accountCount: account.count,
+    };
+  } catch (error) {
+    console.warn('No se pudieron sumar los cobros en el servidor; se calculan con la lista:', error);
+    return summarizeCobros(await getEncomiendasByDateRange(start, end));
+  }
+};
+
 const cleanUndefined = <T extends Record<string, unknown>>(data: T): Partial<T> =>
   Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) as Partial<T>;
 
@@ -605,21 +651,40 @@ const deleteFirmas = async (id: string) => {
   await Promise.all((['entrega', 'recibo'] as const).map(tipo => deleteDoc(firmaRef(id, tipo)).catch(() => undefined)));
 };
 
-const createOnline = async (encomienda: Omit<Encomienda, 'id' | 'numeroComprobante'>): Promise<string> => {
+// Número de comprobante: un contador en contadores/encomiendas que se suma dentro de una transacción,
+// junto con la encomienda nueva. Si dos personas cargan a la vez, Firestore reintenta una y cada una
+// recibe un número distinto. La primera vez el contador arranca desde el último número guardado.
+const counterRef = doc(db, 'contadores', 'encomiendas');
+const lastSavedNumber = async () => {
   const last = await getDocs(query(encomiendasCollection, orderBy('numeroComprobante', 'desc'), firestoreLimit(1)));
-  const lastNumber = last.empty ? 0 : Number(last.docs[0].data().numeroComprobante || 0);
+  return last.empty ? 0 : Number(last.docs[0].data().numeroComprobante || 0);
+};
+const isPermissionDenied = (error: unknown) =>
+  !!error && typeof error === 'object' && 'code' in error && String(error.code).endsWith('permission-denied');
+
+const createOnline = async (encomienda: Omit<Encomienda, 'id' | 'numeroComprobante'>): Promise<string> => {
   const result = doc(encomiendasCollection);
   const firmaEntrega = await storeFirmaApart(result.id, 'entrega', encomienda.firmaEntrega);
-  await setDoc(result, cleanUndefined({
-    ...encomienda,
-    firmaEntrega,
-    numeroComprobante: lastNumber + 1,
-  }));
-  await cacheEncomiendas([{
-    ...encomienda,
-    id: result.id,
-    numeroComprobante: lastNumber + 1,
-  }]);
+  const data = (numero: number) => cleanUndefined({ ...encomienda, firmaEntrega, numeroComprobante: numero });
+  let numero: number;
+  try {
+    const counter = await getDoc(counterRef);
+    const seed = counter.exists() ? 0 : await lastSavedNumber();
+    numero = await runTransaction(db, async transaction => {
+      const current = await transaction.get(counterRef);
+      const next = (current.exists() ? Number(current.data()?.ultimo || 0) : seed) + 1;
+      transaction.set(counterRef, { ultimo: next });
+      transaction.set(result, data(next));
+      return next;
+    });
+  } catch (error) {
+    // Las reglas de seguridad todavía no permiten el contador: se usa la forma anterior para no frenar la carga.
+    if (!isPermissionDenied(error)) throw error;
+    console.warn('Sin permiso para el contador de números; se usa el último número guardado.');
+    numero = (await lastSavedNumber()) + 1;
+    await setDoc(result, data(numero));
+  }
+  await cacheEncomiendas([{ ...encomienda, id: result.id, numeroComprobante: numero }]);
   return result.id;
 };
 

@@ -70,6 +70,20 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "encomiendas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "abonoEn",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "fechaCreacion",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []
