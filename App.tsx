@@ -13,7 +13,7 @@ import EstadisticasPage from './pages/EstadisticasPage';
 import EmpleadosPage from './pages/EmpleadosPage';
 import LoginPage from './pages/LoginPage';
 import { syncOfflineChanges } from './services/encomiendaService';
-import { emulatorHost } from './firebaseConfig';
+import { emulatorHost } from './emulatorConfig';
 import { Avatar, Icon, IconName, LoadingView, colors, confirmAction, showAlert } from './components/native';
 
 type Page = 'dashboard' | 'statistics' | 'employees';

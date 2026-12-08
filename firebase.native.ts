@@ -1,26 +1,18 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { connectAuthEmulator, getAuth, getReactNativePersistence, initializeAuth } from 'firebase/auth';
-import type { Auth } from 'firebase/auth';
-import { connectFirestoreEmulator, initializeFirestore } from 'firebase/firestore';
-import { app, emulatorHost, EMULATOR_PORTS } from './firebaseConfig';
+// En el teléfono se usa Firebase nativo (@react-native-firebase): conexión directa, copia en disco automática
+// (la app abre con lo último que vio, aun sin señal) y la sesión queda guardada por Android.
+// La configuración del proyecto sale de google-services.json, no de las variables EXPO_PUBLIC_FIREBASE_*.
+import { getApp } from '@react-native-firebase/app';
+import { connectAuthEmulator, getAuth } from '@react-native-firebase/auth';
+import { connectFirestoreEmulator, getFirestore } from '@react-native-firebase/firestore';
+import { emulatorHost, EMULATOR_PORTS } from './emulatorConfig';
 
-let auth: Auth;
-try {
-  auth = initializeAuth(app, {
-    persistence: getReactNativePersistence(AsyncStorage),
-  });
-} catch (error) {
-  if (!(error instanceof Error) || !error.message.includes('already-initialized')) throw error;
-  auth = getAuth(app);
-}
-
-// En React Native el canal de streaming de Firestore no funciona bien: las escuchas en vivo van por long polling.
-// timeoutSeconds: cada pedido de long polling se cierra a los 5 s (en vez de 30), así los cambios llegan antes.
-const db = initializeFirestore(app, { experimentalForceLongPolling: true, experimentalLongPollingOptions: { timeoutSeconds: 5 } });
+const app = getApp();
+const auth = getAuth(app);
+const db = getFirestore(app);
 
 if (emulatorHost && !(globalThis as { __catrielEmulator?: boolean }).__catrielEmulator) {
   (globalThis as { __catrielEmulator?: boolean }).__catrielEmulator = true;
-  connectAuthEmulator(auth, `http://${emulatorHost}:${EMULATOR_PORTS.auth}`, { disableWarnings: true });
+  connectAuthEmulator(auth, `http://${emulatorHost}:${EMULATOR_PORTS.auth}`);
   connectFirestoreEmulator(db, emulatorHost, EMULATOR_PORTS.firestore);
 }
 

@@ -1,4 +1,4 @@
-import { User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -8,7 +8,7 @@ import {
   query,
   setDoc,
   updateDoc,
-} from 'firebase/firestore';
+} from '../lib/firestore';
 import { db } from '../firebase';
 import { UserProfile } from '../types';
 

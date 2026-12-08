@@ -1,6 +1,7 @@
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
-import { app, emulatorHost, EMULATOR_PORTS } from './firebaseConfig';
+import { app } from './firebaseConfig';
+import { emulatorHost, EMULATOR_PORTS } from './emulatorConfig';
 
 const auth = getAuth(app);
 const db = getFirestore(app);

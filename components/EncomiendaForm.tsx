@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './Typography';
-import { Timestamp } from 'firebase/firestore';
+import { Timestamp } from '../lib/firestore';
 import { useAuth } from '../hooks/useAuth';
 import { AbonoEn, Encomienda, EstadoEnvio, Firma, PagoEn } from '../types';
 import { addEncomienda, getFirmaImage, updateEncomienda } from '../services/encomiendaService';

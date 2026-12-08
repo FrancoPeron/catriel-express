@@ -1,4 +1,5 @@
 import NetInfo from '@react-native-community/netinfo';
+import { Platform } from 'react-native';
 import {
   collection,
   deleteDoc,
@@ -18,7 +19,7 @@ import {
   Timestamp,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from '../lib/firestore';
 import { db } from '../firebase';
 import offlineStorage from './offlineStorage';
 import { RestQuery, runRestQuery } from './firestoreRest';
@@ -413,10 +414,12 @@ export const subscribeEncomiendasByEstado = (
   const toItems = (docs: QueryDocumentSnapshot<DocumentData>[]) => docs.map(item => hydrateEncomienda({ id: item.id, ...item.data() } as Encomienda));
   let live = false;
   // 1. Lo guardado en el dispositivo se muestra al instante (si hay algo guardado).
-  // 2. Una consulta común trae lo del servidor enseguida; la escucha en vivo puede tardar en responder la primera vez.
+  // 2. En la web, una consulta común trae lo del servidor enseguida; la escucha en vivo puede tardar la primera vez.
+  //    En el teléfono no hace falta: el SDK nativo responde al instante con su copia en disco y después
+  //    solo baja lo que cambió (una consulta extra serían lecturas de más).
   // 3. Cuando la escucha responde, toma el control y avisa cada cambio.
   void getCachedEncomiendas().then(cached => { if (cached.length) void fromCache(); });
-  void fastQuery(
+  if (Platform.OS === 'web') void fastQuery(
     { collection: 'encomiendas', where: [{ field: 'estado', op: 'EQUAL', value: estado }], orderBy: { field: 'numeroComprobante', direction: 'DESCENDING' } },
     async () => toItems((await getDocs(activeQuery)).docs),
   )

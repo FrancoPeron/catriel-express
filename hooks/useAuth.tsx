@@ -3,7 +3,7 @@ import {
   onAuthStateChanged,
   signOut,
   User,
-} from 'firebase/auth';
+} from '../lib/auth';
 import React, { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { auth } from '../firebase';
 import { UserProfile } from '../types';

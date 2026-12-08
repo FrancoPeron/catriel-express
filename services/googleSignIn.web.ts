@@ -1,6 +1,6 @@
 import { GoogleAuthProvider, signInWithPopup, signInWithRedirect } from 'firebase/auth';
 import { auth } from '../firebase';
-import { emulatorHost } from '../firebaseConfig';
+import { emulatorHost } from '../emulatorConfig';
 
 export const signInWithGoogle = async () => {
   // Con el emulador se entra cambiando de página: algunos navegadores (como el panel de Claude)

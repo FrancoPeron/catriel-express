@@ -1,6 +1,6 @@
-import { Timestamp } from 'firebase/firestore';
+import { Timestamp } from '../lib/firestore';
 import { app, auth } from '../firebase';
-import { emulatorHost, EMULATOR_PORTS } from '../firebaseConfig';
+import { emulatorHost, EMULATOR_PORTS } from '../emulatorConfig';
 
 // Consultas de una sola vez por la API HTTP de Firestore.
 // En el teléfono el SDK usa "long polling" y la primera respuesta puede tardar muchos segundos;
