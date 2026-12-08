@@ -7,6 +7,7 @@ import EncomiendaForm from '../components/EncomiendaForm';
 import { deliveredMonthOf, deliveryDate, fetchEncomiendasByEstado, getEncomiendaByNumero, getEntregadosByMonth, getOfflineQueue, searchEncomiendasByNombre, subscribeEncomiendasByEstado } from '../services/encomiendaService';
 import { Button, ChipGroup, Icon, IconName, SelectField, colors, showAlert, styles } from '../components/native';
 import MonthPicker from '../components/MonthPicker';
+import { encomiendaSearchTexts, matchesWords, searchWords } from '../utils/textSearch';
 
 const ITEMS_PER_PAGE = 25;
 // En camino tiene miles de encomiendas: se traen de a 50 (las más nuevas) y se suman más al llegar a la última página.
@@ -233,21 +234,15 @@ const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: bo
     return item.estado === tab;
   };
 
-  // El texto de búsqueda de cada encomienda se prepara una sola vez (sin acentos, en minúsculas),
-  // no en cada tecla. Y la lista se filtra con un valor "diferido": el teclado nunca espera a la lista.
-  const searchIndex = useMemo(() => new Map(encomiendas.map(item => [item, normalize([
-    item.remitente,
-    item.destinatario,
-    item.domicilio,
-    item.remitenteDomicilio,
-    item.observaciones,
-    String(item.numeroComprobante || ''),
-  ].join(' '))])), [encomiendas]);
+  // Los textos de búsqueda de cada encomienda se preparan una sola vez, no en cada tecla (utils/textSearch:
+  // sin acentos, mayúsculas, puntos ni espacios dobles, palabras en cualquier orden, cada parte con su domicilio).
+  // Y la lista se filtra con un valor "diferido": el teclado nunca espera a la lista.
+  const searchIndex = useMemo(() => new Map(encomiendas.map(item => [item, encomiendaSearchTexts(item)])), [encomiendas]);
   const deferredSearch = useDeferredValue(searchTerm);
   const searched = useMemo(() => {
-    const search = normalize(deferredSearch.trim());
+    const words = searchWords(deferredSearch);
     return encomiendas
-      .filter(item => !search || (searchIndex.get(item) ?? '').includes(search))
+      .filter(item => !words.length || matchesWords(searchIndex.get(item) ?? [], words))
       .filter(item => !filterAbono || item.abonoEn === filterAbono)
       .filter(item => !filterPagoEn || item.pagoEn === filterPagoEn)
       .filter(item => !filterUser || item.recibioUsuario === filterUser || item.entregoUsuario === filterUser);

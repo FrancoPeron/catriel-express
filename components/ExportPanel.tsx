@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { Text } from './Typography';
 import DateInput from './DateInput';
-import { Button, ChipGroup, Field, Icon, SelectField, colors, showAlert, styles } from './native';
+import { Button, ChipGroup, Field, Icon, colors, showAlert, styles } from './native';
 import { AbonoEn, Encomienda, EstadoEnvio, PagoEn } from '../types';
 import { getEncomiendasByDateRange } from '../services/encomiendaService';
 import { exportToExcel } from '../services/excelService';
 import type { Cell, SheetSpec } from '../services/excelBuilder';
+import { encomiendaSearchTexts, matchesWords, searchWords } from '../utils/textSearch';
 
 // Exportar a Excel: se elige el período, se filtra y se ve al momento cuántas encomiendas salen y por cuánto.
 // Las del período se piden una vez (1 lectura por encomienda, sin imágenes); los filtros se aplican en el teléfono.
@@ -18,7 +19,6 @@ type Range = { start: Date; end: Date; label: string; tag: string };
 const money = (value: number) => `$${Math.round(value).toLocaleString('es-AR')}`;
 const dayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const shortDate = (date: Date) => date.toLocaleDateString('es-AR');
-const normalize = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('es-AR').trim();
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 const endOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
 
@@ -66,18 +66,8 @@ type Filters = {
 };
 const NO_FILTERS: Filters = { estado: '', abono: '', pagoEn: '', recibio: '', entrego: '', cliente: '', soloContrareembolso: false };
 
-// Texto comparable: sin acentos ni mayúsculas, sin puntos ("S.A." = "sa"), otros signos como espacio y espacios simples.
-const simplify = (text: string) => normalize(text).replace(/[.'´`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-// Cliente: todas las palabras escritas, en cualquier orden, dentro del remitente (nombre y domicilio)
-// o dentro del destinatario (nombre y domicilio). Muchas se cargan como "HOSPITAL" con domicilio "CATRIEL".
-const matchesCliente = (item: Encomienda, words: string[]) =>
-  [`${item.remitente} ${item.remitenteDomicilio}`, `${item.destinatario} ${item.domicilio}`].some(party => {
-    const text = simplify(party || '');
-    return words.every(word => text.includes(word));
-  });
-
 const applyFilters = (items: Encomienda[], filters: Filters) => {
-  const words = simplify(filters.cliente).split(' ').filter(Boolean);
+  const words = searchWords(filters.cliente);
   return items.filter(item =>
     (!filters.estado || item.estado === filters.estado)
     && (!filters.abono || item.abonoEn === filters.abono)
@@ -85,7 +75,7 @@ const applyFilters = (items: Encomienda[], filters: Filters) => {
     && (!filters.recibio || item.recibioUsuario === filters.recibio)
     && (!filters.entrego || item.entregoUsuario === filters.entrego)
     && (!filters.soloContrareembolso || (Number(item.contrareembolso) || 0) > 0)
-    && (!words.length || matchesCliente(item, words)));
+    && matchesWords(encomiendaSearchTexts(item, false), words));
 };
 
 const describeFilters = (filters: Filters) => [
@@ -222,7 +212,6 @@ const ExportPanel = () => {
   const [from, setFrom] = useState<Date | null>(null);
   const [to, setTo] = useState<Date | null>(null);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [showFilters, setShowFilters] = useState(false);
   const [detail, setDetail] = useState<Detail>('resumen');
   const [withSummary, setWithSummary] = useState(false);
   const [visible, setVisible] = useState(LIST_STEP);
@@ -267,7 +256,7 @@ const ExportPanel = () => {
   // Los empleados que aparecen en el período (para elegir quién recibió o entregó).
   const workerOptions = (key: 'recibioUsuario' | 'entregoUsuario') => {
     const names = [...new Set((items ?? []).map(item => item[key]).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'es'));
-    return [{ label: 'Todos', value: '' }, ...names.map(name => ({ label: name, value: name }))];
+    return names.map(name => ({ label: name, value: name }));
   };
   const activeFilters = describeFilters(filters);
   const setFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => setFilters(current => ({ ...current, [key]: value }));
@@ -307,33 +296,22 @@ const ExportPanel = () => {
       )}
       {invalidCustom && <Text style={{ color: colors.red, fontSize: 14 }}>La fecha "Desde" tiene que ser anterior o igual a "Hasta".</Text>}
 
-      <Pressable
-        onPress={() => setShowFilters(open => !open)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: showFilters }}
-        style={state => [exportStyles.filtersToggle, state.pressed && { opacity: 0.8 }]}
-      >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name="options-outline" size={18} color={colors.text} />
         <Text style={exportStyles.filtersToggleText}>Filtros</Text>
         {!!activeFilters.length && <View style={exportStyles.badge}><Text style={exportStyles.badgeText}>{activeFilters.length}</Text></View>}
-        <View style={{ flex: 1 }} />
-        <Icon name={showFilters ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
-      </Pressable>
-
-      {showFilters && (
-        <View style={{ gap: 14 }}>
+      </View>
+      <View style={{ gap: 14 }}>
           <Field label="Cliente (nombre o domicilio)" value={filters.cliente} onChangeText={value => setFilter('cliente', value)} placeholder="Ej: hospital, farmaquen..." returnKeyType="search" />
           <ChipGroup label="Estado" value={filters.estado} options={ESTADOS.map(value => ({ label: value, value }))} onChange={value => setFilter('estado', value)} deselectable />
           <ChipGroup label="Abono en" value={filters.abono} options={ABONOS.map(value => ({ label: value, value }))} onChange={value => setFilter('abono', value)} deselectable />
           <ChipGroup label="Pago en" value={filters.pagoEn} options={PAGOS.map(value => ({ label: value, value }))} onChange={value => setFilter('pagoEn', value)} deselectable />
-          <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-            <View style={{ flex: 1, minWidth: 150 }}>
-              <SelectField label="Recibió" value={filters.recibio} options={workerOptions('recibioUsuario')} onChange={value => setFilter('recibio', value)} />
-            </View>
-            <View style={{ flex: 1, minWidth: 150 }}>
-              <SelectField label="Entregó" value={filters.entrego} options={workerOptions('entregoUsuario')} onChange={value => setFilter('entrego', value)} />
-            </View>
-          </View>
+          {!!workerOptions('recibioUsuario').length && (
+            <ChipGroup label="Recibió" value={filters.recibio} options={workerOptions('recibioUsuario')} onChange={value => setFilter('recibio', value)} deselectable />
+          )}
+          {!!workerOptions('entregoUsuario').length && (
+            <ChipGroup label="Entregó" value={filters.entrego} options={workerOptions('entregoUsuario')} onChange={value => setFilter('entrego', value)} deselectable />
+          )}
           <ChipGroup
             label="Contrareembolso"
             value={filters.soloContrareembolso ? 'si' : ''}
@@ -344,8 +322,7 @@ const ExportPanel = () => {
           {!!activeFilters.length && (
             <Button title="Quitar filtros" icon="close-circle-outline" compact variant="outline" onPress={() => setFilters(NO_FILTERS)} />
           )}
-        </View>
-      )}
+      </View>
 
       <ChipGroup
         label="Columnas"
