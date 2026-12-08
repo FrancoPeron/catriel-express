@@ -389,6 +389,18 @@ export const AppModal = ({
   const nativeDriver = Platform.OS !== 'web';
   const translateY = useRef(new Animated.Value(0)).current;
   const scrollTop = useRef(0);
+  const scrollRef = useRef<ScrollView>(null);
+  // En el teléfono, el ScrollView nativo se queda con cualquier arrastre vertical antes de que JS lo vea,
+  // así que el gesto de cerrar nunca llegaba. Mientras el contenido está arriba de todo, el scroll nativo
+  // se apaga y el arrastre lo maneja el modal: hacia abajo mueve la hoja, hacia arriba desplaza el contenido.
+  const handOff = swipeToClose && Platform.OS !== 'web';
+  const [atTop, setAtTop] = useState(true);
+  const atTopRef = useRef(true);
+  const setTop = (value: boolean) => {
+    if (atTopRef.current === value) return;
+    atTopRef.current = value;
+    setAtTop(value);
+  };
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const heightRef = useRef(height);
@@ -397,14 +409,27 @@ export const AppModal = ({
     if (visible) {
       translateY.setValue(0);
       scrollTop.current = 0;
+      atTopRef.current = true;
+      setAtTop(true);
     }
   }, [visible, translateY]);
   const pan = useMemo(() => PanResponder.create({
     // Solo un gesto claramente hacia abajo y con el contenido arriba de todo; si no, es scroll normal.
-    onMoveShouldSetPanResponderCapture: (_, g) => swipeToClose && scrollTop.current <= 0 && g.dy > 10 && g.dy > Math.abs(g.dx) * 1.5,
+    onMoveShouldSetPanResponderCapture: (_, g) => swipeToClose && scrollTop.current <= 0
+      && (handOff ? Math.abs(g.dy) > 6 : g.dy > 10) && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderMove: (_, g) => translateY.setValue(Math.max(0, g.dy)),
+    onPanResponderMove: (_, g) => {
+      translateY.setValue(Math.max(0, g.dy));
+      // Arrastre hacia arriba con el scroll apagado: se desplaza el contenido a mano.
+      if (handOff && g.dy < 0) scrollRef.current?.scrollTo({ y: -g.dy, animated: false });
+    },
     onPanResponderRelease: (_, g) => {
+      if (handOff && g.dy < 0) {
+        // Se devuelve el scroll al ScrollView y se sigue con el impulso del dedo.
+        setTop(false);
+        scrollRef.current?.scrollTo({ y: Math.max(0, -g.dy - g.vy * 250), animated: true });
+        return;
+      }
       if (g.dy > 120 || g.vy > 0.8) {
         Animated.timing(translateY, { toValue: heightRef.current, duration: 180, useNativeDriver: nativeDriver }).start(() => closeRef.current());
       } else {
@@ -412,7 +437,12 @@ export const AppModal = ({
       }
     },
     onPanResponderTerminate: () => Animated.spring(translateY, { toValue: 0, useNativeDriver: nativeDriver, bounciness: 0, speed: 20 }).start(),
-  }), [swipeToClose, translateY, nativeDriver]);
+  }), [swipeToClose, handOff, translateY, nativeDriver]);
+  // También al terminar el scroll: el último evento de onScroll puede no llegar por el throttle.
+  const trackScroll = (y: number) => {
+    scrollTop.current = y;
+    if (handOff) setTop(y <= 0);
+  };
   const backdropOpacity = translateY.interpolate({ inputRange: [0, Math.max(height, 1)], outputRange: [1, 0], extrapolate: 'clamp' });
   const content = (
     <>
@@ -422,9 +452,13 @@ export const AppModal = ({
         <CloseButton onPress={onClose} />
       </View>
       <ScrollView
+        ref={scrollRef}
+        scrollEnabled={!handOff || !atTop}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[modalStyles.body, dialog && modalStyles.dialogBody]}
-        onScroll={event => { scrollTop.current = event.nativeEvent.contentOffset.y; }}
+        onScroll={event => trackScroll(event.nativeEvent.contentOffset.y)}
+        onScrollEndDrag={event => trackScroll(event.nativeEvent.contentOffset.y)}
+        onMomentumScrollEnd={event => trackScroll(event.nativeEvent.contentOffset.y)}
         scrollEventThrottle={16}
       >
         {children}
