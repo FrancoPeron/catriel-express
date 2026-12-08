@@ -32,12 +32,13 @@ const summarizeWorkers = (items: Encomienda[]): WorkerStat[] => {
 };
 
 const SummaryCard = ({ title, value, icon, accent }: { title: string; value: string | number; icon: IconName; accent: string }) => (
-  <View style={[styles.card, { flex: 1, minWidth: '30%', borderLeftWidth: 4, borderLeftColor: accent, paddingVertical: 12 }]}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <Icon name={icon} size={15} color={accent} />
-      <Text style={{ flex: 1, color: colors.muted, fontSize: 12, fontWeight: '600' }} numberOfLines={1}>{title}</Text>
+  // Número arriba con el ícono al costado y el título debajo a todo el ancho: entra sin cortarse en pantallas angostas.
+  <View style={[styles.card, { flex: 1, minWidth: '30%', borderLeftWidth: 4, borderLeftColor: accent, paddingVertical: 10, paddingHorizontal: 12 }]}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+      <Text style={{ color: colors.text, fontSize: 22, fontWeight: '800' }} numberOfLines={1}>{value}</Text>
+      <Icon name={icon} size={18} color={accent} />
     </View>
-    <Text style={{ color: colors.text, fontSize: 22, fontWeight: '800', marginTop: 4 }} numberOfLines={1}>{value}</Text>
+    <Text style={{ color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 2 }} numberOfLines={2}>{title}</Text>
   </View>
 );
 
@@ -133,8 +134,10 @@ const WorkerStats = ({ workers }: { workers: WorkerStat[] }) => {
           </View>
           <View style={{ flex: 1, gap: 8 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <Text style={{ flex: 1, color: colors.text, fontSize: 15, fontWeight: '700' }} numberOfLines={1}>{worker.name}</Text>
-              <Text style={{ color: colors.text, fontSize: 15, fontWeight: '800' }}>{money(worker.receivedAmount)}</Text>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={{ color: colors.text, fontSize: 15, fontWeight: '700' }} numberOfLines={2}>{worker.name}</Text>
+                <Text style={{ color: colors.text, fontSize: 14, fontWeight: '800' }}>{money(worker.receivedAmount)}</Text>
+              </View>
               <Button title={`Excel de ${worker.name}`} icon="download-outline" iconOnly compact variant="ghost" onPress={() => setExcelFor(worker.name)} />
             </View>
             <View style={{ flexDirection: 'row', gap: 14 }}>
@@ -299,7 +302,7 @@ const EmpleadosPage = () => {
         )}
         <PeriodSwitch period={period} onChange={setPeriod} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <SummaryCard icon="people-outline" title="Con movimientos" value={workers.length} accent={colors.primaryDark} />
+          <SummaryCard icon="people-outline" title="Empleados" value={workers.length} accent={colors.primaryDark} />
           <SummaryCard icon="archive-outline" title="Recibidas" value={totalReceived} accent={colors.primary} />
           <SummaryCard icon="checkmark-done-outline" title="Entregadas" value={totalDelivered} accent="#22a55a" />
         </View>
