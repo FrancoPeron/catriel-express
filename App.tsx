@@ -1,6 +1,6 @@
 import NetInfo from '@react-native-community/netinfo';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Linking, Platform, Pressable, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './components/Typography';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -15,6 +15,7 @@ import PerfilPage from './pages/PerfilPage';
 import LoginPage from './pages/LoginPage';
 import { forgetEncomiendasByDateRange, syncOfflineChanges } from './services/encomiendaService';
 import { emulatorHost } from './emulatorConfig';
+import { NuevaVersion, buscarNuevaVersion } from './services/updateCheck';
 import { Avatar, Icon, IconName, LoadingView, colors, confirmAction, showAlert } from './components/native';
 
 type Page = 'dashboard' | 'statistics' | 'employees' | 'profile';
@@ -57,6 +58,11 @@ const AppContent = () => {
   // Las secciones de administración se montan recién la primera vez que se abren.
   const [openedPages, setOpenedPages] = useState<Page[]>(['dashboard']);
   const [isOffline, setIsOffline] = useState(false);
+  // Versión nueva del APK publicada en GitHub (se consulta una vez al abrir la app).
+  const [nuevaVersion, setNuevaVersion] = useState<NuevaVersion | null>(null);
+  useEffect(() => {
+    void buscarNuevaVersion().then(setNuevaVersion);
+  }, []);
   const [isSyncing, setIsSyncing] = useState(false);
   const isSyncingRef = useRef(false);
   const dashboardRef = useRef<DashboardHandle>(null);
@@ -157,6 +163,18 @@ const AppContent = () => {
         <View style={appStyles.emulatorBanner}>
           <Icon name="flask-outline" size={16} color="#141414" />
           <Text style={appStyles.emulatorText}>Datos de prueba (emulador). Nada de esto toca la base real.</Text>
+        </View>
+      )}
+      {nuevaVersion && (
+        <View style={appStyles.updateBanner}>
+          <Icon name="cloud-download-outline" size={18} color="#141414" />
+          <Text style={appStyles.updateText} numberOfLines={2}>Hay una versión nueva ({nuevaVersion.version}).</Text>
+          <Pressable onPress={() => void Linking.openURL(nuevaVersion.url)} style={appStyles.updateButton} accessibilityRole="button">
+            <Text style={appStyles.updateButtonText}>Descargar</Text>
+          </Pressable>
+          <Pressable onPress={() => setNuevaVersion(null)} hitSlop={10} accessibilityLabel="Cerrar aviso de versión nueva">
+            <Icon name="close" size={18} color="#141414" />
+          </Pressable>
         </View>
       )}
       {isOffline && (
@@ -268,6 +286,10 @@ const appStyles = StyleSheet.create({
   profileRole: { color: colors.muted, fontSize: 12 },
   emulatorBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: '#fde68a' },
   emulatorText: { color: '#141414', fontSize: 13, fontWeight: '700' },
+  updateBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: colors.primary },
+  updateText: { flex: 1, color: '#141414', fontSize: 13, fontWeight: '600' },
+  updateButton: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: '#141414' },
+  updateButtonText: { color: '#fff', fontSize: 12, fontWeight: '700' },
   offlineBanner: { backgroundColor: '#dc2626', padding: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   offlineText: { color: '#fff', fontSize: 12, fontWeight: '600', textAlign: 'center' },
 });
