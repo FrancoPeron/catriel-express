@@ -3,7 +3,7 @@
 import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import { Platform } from 'react-native';
 import { Encomienda } from '../types';
 import { getFirmaImage } from './encomiendaService';
@@ -39,6 +39,7 @@ export interface ComprobantePdf {
 export const buildComprobantePdf = async (encomienda: Encomienda): Promise<ComprobantePdf> => {
   const pdfDoc = await PDFDocument.load(await loadTemplate());
   const page = pdfDoc.getPages()[0];
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
   const coordinates: Record<string, { x: number; y: number }> = {
     numeroComprobante: { x: 222, y: 660 },
@@ -67,7 +68,8 @@ export const buildComprobantePdf = async (encomienda: Encomienda): Promise<Compr
     page.drawText(text, { ...position, size: 11, color: rgb(0, 0, 0) });
   }
 
-  const drawSignature = async (signature: Encomienda['firmaEntrega'], x: number, tipo: 'entrega' | 'recibo') => {
+  // x: borde izquierdo del espacio de la firma; aclaracionX: centro de la palabra "Aclaración" en la plantilla.
+  const drawSignature = async (signature: Encomienda['firmaEntrega'], x: number, aclaracionX: number, tipo: 'entrega' | 'recibo') => {
     if (!signature) return;
     let dataUrl: string | null;
     try {
@@ -82,11 +84,16 @@ export const buildComprobantePdf = async (encomienda: Encomienda): Promise<Compr
     const width = image.width * scale;
     const height = image.height * scale;
     page.drawImage(image, { x: x + (170 - width) / 2, y: 117, width, height });
-    page.drawText(signature.aclaracion || '', { x: x + 155, y: 117, size: 9, color: rgb(0, 0, 0) });
+    // La aclaración va centrada justo arriba de la palabra "Aclaración", achicando la letra si el nombre es largo.
+    const aclaracion = (signature.aclaracion || '').trim();
+    if (!aclaracion) return;
+    const size = Math.max(7, Math.min(10, (10 * 120) / font.widthOfTextAtSize(aclaracion, 10)));
+    const textWidth = font.widthOfTextAtSize(aclaracion, size);
+    page.drawText(aclaracion, { x: aclaracionX - textWidth / 2, y: 96, size, font, color: rgb(0, 0, 0) });
   };
 
-  await drawSignature(encomienda.firmaEntrega, 40, 'entrega');
-  await drawSignature(encomienda.firmaRecibo, 315, 'recibo');
+  await drawSignature(encomienda.firmaEntrega, 40, 236, 'entrega');
+  await drawSignature(encomienda.firmaRecibo, 315, 519, 'recibo');
 
   const base64 = await pdfDoc.saveAsBase64();
   const safeName = (encomienda.destinatario || 'Destinatario').replace(/[^A-Za-z0-9-]+/g, '_').slice(0, 60);
