@@ -66,8 +66,18 @@ type Filters = {
 };
 const NO_FILTERS: Filters = { estado: '', abono: '', pagoEn: '', recibio: '', entrego: '', cliente: '', soloContrareembolso: false };
 
+// Texto comparable: sin acentos ni mayúsculas, sin puntos ("S.A." = "sa"), otros signos como espacio y espacios simples.
+const simplify = (text: string) => normalize(text).replace(/[.'´`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+// Cliente: todas las palabras escritas, en cualquier orden, dentro del remitente (nombre y domicilio)
+// o dentro del destinatario (nombre y domicilio). Muchas se cargan como "HOSPITAL" con domicilio "CATRIEL".
+const matchesCliente = (item: Encomienda, words: string[]) =>
+  [`${item.remitente} ${item.remitenteDomicilio}`, `${item.destinatario} ${item.domicilio}`].some(party => {
+    const text = simplify(party || '');
+    return words.every(word => text.includes(word));
+  });
+
 const applyFilters = (items: Encomienda[], filters: Filters) => {
-  const cliente = normalize(filters.cliente);
+  const words = simplify(filters.cliente).split(' ').filter(Boolean);
   return items.filter(item =>
     (!filters.estado || item.estado === filters.estado)
     && (!filters.abono || item.abonoEn === filters.abono)
@@ -75,7 +85,7 @@ const applyFilters = (items: Encomienda[], filters: Filters) => {
     && (!filters.recibio || item.recibioUsuario === filters.recibio)
     && (!filters.entrego || item.entregoUsuario === filters.entrego)
     && (!filters.soloContrareembolso || (Number(item.contrareembolso) || 0) > 0)
-    && (!cliente || normalize(`${item.remitente} ${item.destinatario}`).includes(cliente)));
+    && (!words.length || matchesCliente(item, words)));
 };
 
 const describeFilters = (filters: Filters) => [
@@ -90,7 +100,7 @@ const describeFilters = (filters: Filters) => [
 
 const price = (item: Encomienda) => Number(item.precio) || 0;
 
-const buildSheets = (items: Encomienda[], detail: Detail, range: Range, filters: Filters): SheetSpec[] => {
+const buildSheets = (items: Encomienda[], detail: Detail, range: Range, filters: Filters, withSummary: boolean): SheetSpec[] => {
   const sorted = [...items].sort((a, b) => (a.numeroComprobante || 0) - (b.numeroComprobante || 0));
   const rows = sorted.map(item => {
     const base: Record<string, Cell> = {
@@ -170,8 +180,8 @@ const buildSheets = (items: Encomienda[], detail: Detail, range: Range, filters:
       .map(([name, value]) => [name, value.received, value.amount, value.delivered]),
   ];
 
+  // La lista de encomiendas va primero (es lo que se abre); el resumen, solo si se pide.
   return [
-    { kind: 'free', name: 'Resumen', rows: summary, moneyColumns: [2], widths: [22, 40, 16, 10] },
     {
       kind: 'table',
       name: 'Encomiendas',
@@ -180,8 +190,32 @@ const buildSheets = (items: Encomienda[], detail: Detail, range: Range, filters:
       dates: ['Fecha', 'Fecha de entrega'],
       totals: ['Precio', 'Contrareembolso'],
     },
+    ...(withSummary ? [{ kind: 'free', name: 'Resumen', rows: summary, moneyColumns: [2], widths: [22, 40, 16, 10] } as SheetSpec] : []),
   ];
 };
+
+// Una encomienda en la lista de la vista previa.
+const PreviewRow = ({ item }: { item: Encomienda }) => (
+  <View style={exportStyles.row}>
+    <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Text style={exportStyles.rowNumber}>N° {item.numeroComprobante}</Text>
+        <Text style={exportStyles.rowMeta}>{shortDate(item.fechaCreacion.toDate())}</Text>
+        <Text style={exportStyles.rowMeta} numberOfLines={1}>· {item.estado}</Text>
+      </View>
+      <Text style={exportStyles.rowNames} numberOfLines={2}>
+        {item.remitente}{!!item.remitenteDomicilio?.trim() && <Text style={exportStyles.rowMeta}> ({item.remitenteDomicilio.trim()})</Text>}
+        {' → '}
+        {item.destinatario}{!!item.domicilio?.trim() && <Text style={exportStyles.rowMeta}> ({item.domicilio.trim()})</Text>}
+      </Text>
+    </View>
+    <View style={{ alignItems: 'flex-end', gap: 2 }}>
+      <Text style={exportStyles.rowPrice}>{money(price(item))}</Text>
+      <Text style={exportStyles.rowMeta}>{item.abonoEn}</Text>
+    </View>
+  </View>
+);
+const LIST_STEP = 20;
 
 const ExportPanel = () => {
   const [period, setPeriod] = useState<PeriodKey>('mes');
@@ -190,6 +224,8 @@ const ExportPanel = () => {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
   const [detail, setDetail] = useState<Detail>('resumen');
+  const [withSummary, setWithSummary] = useState(false);
+  const [visible, setVisible] = useState(LIST_STEP);
   const [items, setItems] = useState<Encomienda[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -214,7 +250,11 @@ const ExportPanel = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [range?.start.getTime(), range?.end.getTime(), reload]);
 
-  const filtered = useMemo(() => (items ? applyFilters(items, filters) : []), [items, filters]);
+  const filtered = useMemo(
+    () => (items ? applyFilters(items, filters) : []).sort((a, b) => (b.numeroComprobante || 0) - (a.numeroComprobante || 0)),
+    [items, filters],
+  );
+  useEffect(() => setVisible(LIST_STEP), [filtered]);
   const totals = useMemo(() => {
     const byAbono = (abono: AbonoEn) => filtered.filter(item => item.abonoEn === abono).reduce((sum, item) => sum + price(item), 0);
     return {
@@ -236,7 +276,7 @@ const ExportPanel = () => {
     if (!range || !filtered.length) return;
     setExporting(true);
     try {
-      await exportToExcel(buildSheets(filtered, detail, range, filters), `Encomiendas_${range.tag}.xlsx`);
+      await exportToExcel(buildSheets(filtered, detail, range, filters, withSummary), `Encomiendas_${range.tag}.xlsx`);
     } catch (error) {
       console.error('Error al exportar Excel:', error);
       showAlert('Error', 'No se pudo generar el archivo Excel.');
@@ -282,7 +322,7 @@ const ExportPanel = () => {
 
       {showFilters && (
         <View style={{ gap: 14 }}>
-          <Field label="Cliente (remitente o destinatario)" value={filters.cliente} onChangeText={value => setFilter('cliente', value)} placeholder="Ej: hospital, farmaquen..." returnKeyType="search" />
+          <Field label="Cliente (nombre o domicilio)" value={filters.cliente} onChangeText={value => setFilter('cliente', value)} placeholder="Ej: hospital, farmaquen..." returnKeyType="search" />
           <ChipGroup label="Estado" value={filters.estado} options={ESTADOS.map(value => ({ label: value, value }))} onChange={value => setFilter('estado', value)} deselectable />
           <ChipGroup label="Abono en" value={filters.abono} options={ABONOS.map(value => ({ label: value, value }))} onChange={value => setFilter('abono', value)} deselectable />
           <ChipGroup label="Pago en" value={filters.pagoEn} options={PAGOS.map(value => ({ label: value, value }))} onChange={value => setFilter('pagoEn', value)} deselectable />
@@ -316,6 +356,13 @@ const ExportPanel = () => {
         ]}
         onChange={value => setDetail(value as Detail)}
       />
+      <ChipGroup
+        label="Hojas"
+        value={withSummary ? 'si' : ''}
+        options={[{ label: 'Agregar hoja de resumen (totales)', value: 'si', icon: 'stats-chart-outline' }]}
+        onChange={value => setWithSummary(value === 'si')}
+        deselectable
+      />
 
       {/* Vista previa de lo que va a salir en el archivo. */}
       <View style={exportStyles.preview}>
@@ -347,6 +394,17 @@ const ExportPanel = () => {
         )}
       </View>
 
+      {!!filtered.length && !loading && (
+        <View style={exportStyles.list}>
+          {filtered.slice(0, visible).map(item => <PreviewRow key={item.id ?? item.numeroComprobante} item={item} />)}
+          {filtered.length > visible && (
+            <Pressable onPress={() => setVisible(count => count + LIST_STEP)} accessibilityRole="button" style={state => [exportStyles.more, state.pressed && { opacity: 0.7 }]}>
+              <Text style={exportStyles.moreText}>Ver {Math.min(LIST_STEP, filtered.length - visible)} más ({filtered.length - visible} restantes)</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+
       <Button
         title={exporting ? 'Generando...' : actionLabel}
         icon="download-outline"
@@ -371,6 +429,14 @@ const exportStyles = {
   previewCount: { color: colors.text, fontSize: 30, fontWeight: '800' },
   previewUnit: { color: colors.text, fontSize: 16, fontWeight: '600' },
   previewTotal: { color: colors.primaryDark, fontSize: 18, fontWeight: '700' },
+  list: { borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eef2f6', backgroundColor: colors.surface },
+  rowNumber: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  rowMeta: { color: colors.muted, fontSize: 12 },
+  rowNames: { color: colors.text, fontSize: 14 },
+  rowPrice: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  more: { paddingVertical: 12, alignItems: 'center', backgroundColor: '#f8fafc' },
+  moreText: { color: colors.primaryDark, fontSize: 14, fontWeight: '600' },
 } as const;
 
 export default ExportPanel;
