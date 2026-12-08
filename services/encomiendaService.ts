@@ -21,11 +21,16 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import offlineStorage from './offlineStorage';
+import { RestQuery, runRestQuery } from './firestoreRest';
 import { Encomienda, EstadoEnvio, Firma } from '../types';
 
 const encomiendasCollection = collection(db, 'encomiendas');
 const OFFLINE_QUEUE_KEY = 'offline-encomiendas-queue';
-const ENCOMIENDAS_CACHE_KEY = 'catriel-express-encomiendas-cache';
+// v3: las copias anteriores guardaban las imágenes de las firmas y llenaban el almacenamiento del teléfono
+// (Android da ~6 MB). Se descartan una vez; la copia nueva nunca guarda imágenes.
+const ENCOMIENDAS_CACHE_KEY = 'catriel-express-encomiendas-cache-v3';
+const PREVIOUS_CACHE_KEY = 'catriel-express-encomiendas-cache-v2';
+void offlineStorage.removeItem('catriel-express-encomiendas-cache').catch(() => undefined);
 
 export type OfflineAction =
   | { type: 'CREATE'; payload: Omit<Encomienda, 'id' | 'numeroComprobante'>; tempId: string }
@@ -48,8 +53,46 @@ const normalizeTimestamp = (value: unknown): Timestamp => {
   return Timestamp.now();
 };
 
+// Campos que necesita una lista: todo menos las imágenes de las firmas (en las viejas pesan ~50 KB cada una).
+const LIST_FIELDS = [
+  'fechaCreacion', 'numeroComprobante', 'destinatario', 'domicilio', 'destinatarioTelefono', 'cantidad', 'contrareembolso',
+  'remitente', 'remitenteDomicilio', 'remitenteTelefono', 'diceContener', 'valorDeclarado', 'observaciones',
+  'pagoEn', 'abonoEn', 'precio', 'estado', 'recibioUsuario', 'entregoUsuario', 'fechaEntrega',
+  ...['firmaEntrega', 'firmaRecibo'].flatMap(firma => ['aclaracion', 'fecha', 'separada'].map(field => `${firma}.${field}`)),
+];
+const markMissingImage = (firma?: Firma): Firma | undefined =>
+  firma && !firma.dataUrl ? { ...firma, dataUrl: '', ...(firma.separada ? {} : { sinImagen: true }) } : firma;
+const withoutImages = (item: Encomienda): Encomienda => ({
+  ...item,
+  ...(item.firmaEntrega ? { firmaEntrega: markMissingImage(item.firmaEntrega) } : {}),
+  ...(item.firmaRecibo ? { firmaRecibo: markMissingImage(item.firmaRecibo) } : {}),
+});
+// Una firma sin su imagen descargada no se escribe: pisaría la imagen que está en el servidor.
+const isImagelessFirma = (firma?: Firma) => !!firma && (firma.sinImagen || (!firma.dataUrl && !firma.separada));
+const withoutImagelessFirmas = (changes: Partial<Encomienda>): Partial<Encomienda> => {
+  const safe = { ...changes };
+  if (isImagelessFirma(safe.firmaEntrega)) delete safe.firmaEntrega;
+  if (isImagelessFirma(safe.firmaRecibo)) delete safe.firmaRecibo;
+  return safe;
+};
+
+// Lectura de una sola vez: primero por HTTP (rápido también en el teléfono); si falla, con el SDK.
+const fastQuery = async (spec: RestQuery, fallback: () => Promise<Encomienda[]>): Promise<Encomienda[]> => {
+  try {
+    return (await runRestQuery<Encomienda>({ select: LIST_FIELDS, ...spec })).map(item => withoutImages(hydrateEncomienda(item)));
+  } catch (error) {
+    // Cuota diaria agotada: el SDK tampoco va a poder; se avisa como "sin servicio" para usar lo guardado.
+    if (error instanceof Error && error.message === 'rest-429') throw Object.assign(new Error('Cuota de Firestore agotada'), { code: 'resource-exhausted' });
+    console.warn('Consulta HTTP falló, se usa el SDK:', error);
+    return fallback();
+  }
+};
+const snapshotItems = (docs: QueryDocumentSnapshot<DocumentData>[]) =>
+  docs.map(item => hydrateEncomienda({ id: item.id, ...item.data() } as Encomienda));
+
+// Sin conexión o con la cuota diaria agotada: en los dos casos se muestra lo guardado en el dispositivo.
 const isFirestoreUnavailable = (error: unknown): error is { code: string } =>
-  !!error && typeof error === 'object' && 'code' in error && error.code === 'unavailable';
+  !!error && typeof error === 'object' && 'code' in error && (error.code === 'unavailable' || error.code === 'resource-exhausted');
 
 const hydrateEncomienda = (value: Encomienda): Encomienda => ({
   ...value,
@@ -88,12 +131,50 @@ const isOffline = async () => {
   return !network.isConnected || network.isInternetReachable === false;
 };
 
-const getCachedEncomiendas = async (): Promise<Encomienda[]> => {
-  const stored = await offlineStorage.getItem(ENCOMIENDAS_CACHE_KEY);
-  return stored ? (JSON.parse(stored) as Encomienda[]).map(hydrateEncomienda) : [];
+// Se lee del almacenamiento una sola vez y queda en memoria hasta que se vuelve a escribir.
+let cachedRead: Promise<Encomienda[]> | null = null;
+const getCachedEncomiendas = (): Promise<Encomienda[]> => {
+  cachedRead ??= offlineStorage.getItem(ENCOMIENDAS_CACHE_KEY)
+    .then(async stored => {
+      if (stored) return (JSON.parse(stored) as Encomienda[]).map(hydrateEncomienda);
+      // Primera vez con la v3: se aprovecha la copia anterior (si se puede leer), ya sin imágenes, y se borra.
+      const previous = await offlineStorage.getItem(PREVIOUS_CACHE_KEY).catch(() => null);
+      void offlineStorage.removeItem(PREVIOUS_CACHE_KEY).catch(() => undefined);
+      if (!previous) return [];
+      const items = (JSON.parse(previous) as Encomienda[]).map(hydrateEncomienda).map(slimForCache);
+      void offlineStorage.setItem(ENCOMIENDAS_CACHE_KEY, JSON.stringify(items)).catch(() => undefined);
+      return items;
+    })
+    .catch(error => { cachedRead = null; throw error; });
+  return cachedRead;
+};
+const writeCache = async (items: Encomienda[]) => {
+  cachedRead = Promise.resolve(items);
+  try {
+    await offlineStorage.setItem(ENCOMIENDAS_CACHE_KEY, JSON.stringify(items));
+  } catch (error) {
+    // Almacenamiento lleno: se borra la copia y se guarda una más chica.
+    await offlineStorage.removeItem(ENCOMIENDAS_CACHE_KEY).catch(() => undefined);
+    const smaller = items.slice(0, 150);
+    cachedRead = Promise.resolve(smaller);
+    await offlineStorage.setItem(ENCOMIENDAS_CACHE_KEY, JSON.stringify(smaller));
+  }
 };
 
 let cacheWrite = Promise.resolve();
+
+// La copia en el dispositivo es para trabajar sin conexión, no un archivo de todo el historial.
+// Antes guardaba todas las encomiendas vistas con sus firmas y llegó a pesar cientos de MB, lo que trababa la app.
+// Ahora guarda como máximo las más recientes y, de las entregadas, no guarda la imagen de las firmas.
+const CACHE_LIMIT = 400;
+const slimForCache = (item: Encomienda): Encomienda => {
+  const strip = (firma?: Firma) => (firma?.dataUrl && !firma.separada ? { ...firma, dataUrl: '', separada: false, sinImagen: true } : firma);
+  return { ...item, firmaEntrega: strip(item.firmaEntrega), firmaRecibo: strip(item.firmaRecibo) };
+};
+const trimCache = (items: Encomienda[]) => items
+  .map(slimForCache)
+  .sort((a, b) => (b.numeroComprobante || 0) - (a.numeroComprobante || 0))
+  .slice(0, CACHE_LIMIT);
 
 const cacheEncomiendas = (updated: Encomienda[]) => {
   cacheWrite = cacheWrite.then(async () => {
@@ -102,7 +183,7 @@ const cacheEncomiendas = (updated: Encomienda[]) => {
       updated.forEach(item => {
         if (item.id) cache.set(item.id, { ...cache.get(item.id), ...item });
       });
-      await offlineStorage.setItem(ENCOMIENDAS_CACHE_KEY, JSON.stringify(Array.from(cache.values())));
+      await writeCache(trimCache(Array.from(cache.values())));
     } catch (error) {
       console.warn('No se pudo actualizar la caché offline de encomiendas:', error);
     }
@@ -110,14 +191,26 @@ const cacheEncomiendas = (updated: Encomienda[]) => {
   return cacheWrite;
 };
 
+// Para lo que llega del servidor (listas, escuchas en vivo): junta todo lo que llega en unos segundos y lo
+// guarda de una sola vez. Leer y reescribir la copia en cada actualización era lo que más trababa el teléfono.
+const pendingCache = new Map<string, Encomienda>();
+let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+const cacheEncomiendasLater = (items: Encomienda[]) => {
+  items.forEach(item => { if (item.id) pendingCache.set(item.id, item); });
+  if (pendingTimer) return;
+  pendingTimer = setTimeout(() => {
+    pendingTimer = null;
+    const batch = Array.from(pendingCache.values());
+    pendingCache.clear();
+    void cacheEncomiendas(batch);
+  }, 3000);
+};
+
 const updateCachedEncomienda = async (id: string, changes: Partial<Encomienda>) => {
   try {
     const cached = await getCachedEncomiendas();
     if (!cached.some(item => item.id === id)) return;
-    await offlineStorage.setItem(
-      ENCOMIENDAS_CACHE_KEY,
-      JSON.stringify(cached.map(item => item.id === id ? { ...item, ...changes } : item)),
-    );
+    await writeCache(cached.map(item => item.id === id ? { ...item, ...changes } : item));
   } catch (error) {
     console.warn('No se pudo actualizar la caché offline de encomiendas:', error);
   }
@@ -126,7 +219,7 @@ const updateCachedEncomienda = async (id: string, changes: Partial<Encomienda>) 
 const removeCachedEncomienda = async (id: string) => {
   try {
     const cached = await getCachedEncomiendas();
-    await offlineStorage.setItem(ENCOMIENDAS_CACHE_KEY, JSON.stringify(cached.filter(item => item.id !== id)));
+    await writeCache(cached.filter(item => item.id !== id));
   } catch (error) {
     console.warn('No se pudo actualizar la caché offline de encomiendas:', error);
   }
@@ -210,7 +303,7 @@ const scanByEstado = async (
   }
   const pageDocs = found.slice(0, maxItems);
   const items = pageDocs.map(item => hydrateEncomienda({ id: item.id, ...item.data() } as Encomienda));
-  void cacheEncomiendas(items);
+  cacheEncomiendasLater(items);
   return { items, cursor: pageDocs.at(-1) ?? cursor, hasMore: found.length > maxItems };
 };
 
@@ -261,7 +354,7 @@ export const getEncomiendasPage = async (
     }
     const pageDocs = snapshot.docs.slice(0, maxItems);
     const items = pageDocs.map(item => hydrateEncomienda({ id: item.id, ...item.data() } as Encomienda));
-    void cacheEncomiendas(items);
+    cacheEncomiendasLater(items);
     return {
       items,
       cursor: pageDocs.at(-1) ?? cursor,
@@ -290,9 +383,11 @@ export const getEncomiendaByNumero = async (numero: number): Promise<Encomienda 
   const network = await NetInfo.fetch();
   if (!network.isConnected || network.isInternetReachable === false) return fromCache();
   try {
-    const snapshot = await getDocs(query(encomiendasCollection, where('numeroComprobante', '==', numero), firestoreLimit(1)));
-    const found = snapshot.docs[0];
-    return found ? hydrateEncomienda({ id: found.id, ...found.data() } as Encomienda) : null;
+    const [found] = await fastQuery(
+      { collection: 'encomiendas', where: [{ field: 'numeroComprobante', op: 'EQUAL', value: numero }], limit: 1 },
+      async () => snapshotItems((await getDocs(query(encomiendasCollection, where('numeroComprobante', '==', numero), firestoreLimit(1)))).docs),
+    );
+    return found ?? null;
   } catch (error) {
     if (!isFirestoreUnavailable(error)) throw error;
     return fromCache();
@@ -321,11 +416,15 @@ export const subscribeEncomiendasByEstado = (
   // 2. Una consulta común trae lo del servidor enseguida; la escucha en vivo puede tardar en responder la primera vez.
   // 3. Cuando la escucha responde, toma el control y avisa cada cambio.
   void getCachedEncomiendas().then(cached => { if (cached.length) void fromCache(); });
-  void getDocs(activeQuery)
-    .then(snapshot => {
+  void fastQuery(
+    { collection: 'encomiendas', where: [{ field: 'estado', op: 'EQUAL', value: estado }], orderBy: { field: 'numeroComprobante', direction: 'DESCENDING' } },
+    async () => toItems((await getDocs(activeQuery)).docs),
+  )
+    .then(items => {
       if (closed || live) return;
       fromServer = true;
-      onData(toItems(snapshot.docs));
+      cacheEncomiendasLater(items);
+      onData(items);
     })
     .catch(error => {
       if (!live && isFirestoreUnavailable(error)) void fromCache();
@@ -338,7 +437,7 @@ export const subscribeEncomiendasByEstado = (
       live = true;
       fromServer = true;
       const items = toItems(snapshot.docs);
-      void cacheEncomiendas(items);
+      cacheEncomiendasLater(items);
       if (!closed) onData(items);
     },
     error => {
@@ -352,6 +451,16 @@ export const subscribeEncomiendasByEstado = (
   };
 };
 
+// Para "tirar para refrescar" en En camino / En entrega: vuelve a pedir la lista al servidor.
+export const fetchEncomiendasByEstado = async (estado: EstadoEnvio): Promise<Encomienda[]> => {
+  const items = await fastQuery(
+    { collection: 'encomiendas', where: [{ field: 'estado', op: 'EQUAL', value: estado }], orderBy: { field: 'numeroComprobante', direction: 'DESCENDING' } },
+    async () => snapshotItems((await getDocs(query(encomiendasCollection, where('estado', '==', estado), orderBy('numeroComprobante', 'desc')))).docs),
+  );
+  cacheEncomiendasLater(items);
+  return items;
+};
+
 // Entregadas en un mes, según la fecha de entrega, de la última a la primera.
 export const getEntregadosByMonth = async (month: string): Promise<Encomienda[]> => {
   const range = monthRange(month);
@@ -363,28 +472,32 @@ export const getEntregadosByMonth = async (month: string): Promise<Encomienda[]>
   if (await isOffline()) return fromCache();
   try {
     const range = [Timestamp.fromDate(start), Timestamp.fromDate(end)] as const;
-    const byDelivery = getDocs(query(
-      encomiendasCollection,
-      where('estado', '==', EstadoEnvio.Entregado),
-      where('fechaEntrega', '>=', range[0]),
-      where('fechaEntrega', '<', range[1]),
-      orderBy('fechaEntrega', 'desc'),
-    ));
-    const byCreation = month <= LAST_MONTH_WITHOUT_DELIVERY_DATE
-      ? getDocs(query(
+    const byField = (field: 'fechaEntrega' | 'fechaCreacion') => fastQuery(
+      {
+        collection: 'encomiendas',
+        where: [
+          { field: 'estado', op: 'EQUAL', value: EstadoEnvio.Entregado },
+          { field, op: 'GREATER_THAN_OR_EQUAL', value: range[0] },
+          { field, op: 'LESS_THAN', value: range[1] },
+        ],
+        orderBy: { field, direction: 'DESCENDING' },
+      },
+      async () => snapshotItems((await getDocs(query(
         encomiendasCollection,
         where('estado', '==', EstadoEnvio.Entregado),
-        where('fechaCreacion', '>=', range[0]),
-        where('fechaCreacion', '<', range[1]),
-        orderBy('fechaCreacion', 'desc'),
-      ))
-      : null;
+        where(field, '>=', range[0]),
+        where(field, '<', range[1]),
+        orderBy(field, 'desc'),
+      ))).docs),
+    );
     const byId = new Map<string, Encomienda>();
-    for (const snapshot of await Promise.all([byDelivery, byCreation])) {
-      snapshot?.docs.forEach(item => byId.set(item.id, hydrateEncomienda({ id: item.id, ...item.data() } as Encomienda)));
-    }
+    const results = await Promise.all([
+      byField('fechaEntrega'),
+      month <= LAST_MONTH_WITHOUT_DELIVERY_DATE ? byField('fechaCreacion') : Promise.resolve([]),
+    ]);
+    results.flat().forEach(item => byId.set(item.id!, item));
     const items = sortByDelivery(Array.from(byId.values()).filter(item => deliveredMonthOf(item) === month));
-    void cacheEncomiendas(items);
+    cacheEncomiendasLater(items);
     return items;
   } catch (error) {
     if (!isFirestoreUnavailable(error)) throw error;
@@ -405,16 +518,36 @@ export const getEncomiendasByMonth = async (month: string): Promise<Encomienda[]
   return result;
 };
 
+// Para estadísticas y empleados: sin imágenes de firmas, y si dos pantallas piden lo mismo en poco tiempo
+// (o se vuelve a abrir la sección) se reutiliza la respuesta en vez de volver a leer cientos de documentos.
+// No se guarda en el dispositivo: llenaba el almacenamiento del teléfono.
+const rangeMemo = new Map<string, { at: number; items: Promise<Encomienda[]> }>();
+const RANGE_MEMO_MS = 5 * 60 * 1000;
 export const getEncomiendasByDateRange = async (start: Date, end: Date): Promise<Encomienda[]> => {
-  const constraints: QueryConstraint[] = [
-    where('fechaCreacion', '>=', Timestamp.fromDate(start)),
-    where('fechaCreacion', '<=', Timestamp.fromDate(end)),
-    orderBy('fechaCreacion', 'desc'),
-  ];
-  const snapshot = await getDocs(query(encomiendasCollection, ...constraints));
-  const result = snapshot.docs.map(item => hydrateEncomienda({ id: item.id, ...item.data() } as Encomienda));
-  void cacheEncomiendas(result);
-  return result;
+  // "Hasta ahora" (Estadísticas y Empleados piden el mes hasta este momento) cuenta como la misma consulta.
+  const untilNow = Math.abs(Date.now() - end.getTime()) < RANGE_MEMO_MS;
+  const key = `${start.getTime()}|${untilNow ? 'now' : end.getTime()}`;
+  const known = rangeMemo.get(key);
+  if (known && Date.now() - known.at < RANGE_MEMO_MS) return known.items;
+  const items = fastQuery(
+    {
+      collection: 'encomiendas',
+      where: [
+        { field: 'fechaCreacion', op: 'GREATER_THAN_OR_EQUAL', value: Timestamp.fromDate(start) },
+        { field: 'fechaCreacion', op: 'LESS_THAN_OR_EQUAL', value: Timestamp.fromDate(end) },
+      ],
+      orderBy: { field: 'fechaCreacion', direction: 'DESCENDING' },
+    },
+    async () => snapshotItems((await getDocs(query(
+      encomiendasCollection,
+      where('fechaCreacion', '>=', Timestamp.fromDate(start)),
+      where('fechaCreacion', '<=', Timestamp.fromDate(end)),
+      orderBy('fechaCreacion', 'desc'),
+    ))).docs).map(withoutImages),
+  );
+  rangeMemo.set(key, { at: Date.now(), items });
+  items.catch(() => rangeMemo.delete(key));
+  return items;
 };
 
 const cleanUndefined = <T extends Record<string, unknown>>(data: T): Partial<T> =>
@@ -446,12 +579,20 @@ const storeFirmaApart = async (id: string, tipo: FirmaTipo, firma: Firma | undef
 export const getFirmaImage = async (id: string | undefined, tipo: FirmaTipo, firma: Firma | undefined): Promise<string | null> => {
   if (!firma) return null;
   if (firma.dataUrl) return firma.dataUrl;
-  if (!firma.separada || !id) return null;
+  if (!id) return null;
   const key = `${id}/${tipo}`;
   const known = firmaImages.get(key);
   if (known) return known;
-  const snapshot = await getDoc(firmaRef(id, tipo));
-  const dataUrl = snapshot.exists() ? String(snapshot.data().dataUrl || '') : '';
+  let dataUrl = '';
+  if (firma.separada) {
+    const snapshot = await getDoc(firmaRef(id, tipo));
+    dataUrl = snapshot.exists() ? String(snapshot.data().dataUrl || '') : '';
+  } else {
+    // Vieja, con la imagen dentro de la encomienda, que se cargó sin imágenes: se trae la encomienda.
+    const snapshot = await getDoc(doc(db, 'encomiendas', id));
+    const field = tipo === 'entrega' ? 'firmaEntrega' : 'firmaRecibo';
+    dataUrl = snapshot.exists() ? String(snapshot.data()[field]?.dataUrl || '') : '';
+  }
   if (!dataUrl) return null;
   firmaImages.set(key, dataUrl);
   return dataUrl;
@@ -480,9 +621,9 @@ const createOnline = async (encomienda: Omit<Encomienda, 'id' | 'numeroComproban
 };
 
 const updateOnline = async (id: string, changes: Partial<Encomienda>) => {
-  const prepared: Partial<Encomienda> = { ...changes };
-  if (changes.firmaEntrega) prepared.firmaEntrega = await storeFirmaApart(id, 'entrega', changes.firmaEntrega);
-  if (changes.firmaRecibo) prepared.firmaRecibo = await storeFirmaApart(id, 'recibo', changes.firmaRecibo);
+  const prepared: Partial<Encomienda> = withoutImagelessFirmas(changes);
+  if (prepared.firmaEntrega) prepared.firmaEntrega = await storeFirmaApart(id, 'entrega', prepared.firmaEntrega);
+  if (prepared.firmaRecibo) prepared.firmaRecibo = await storeFirmaApart(id, 'recibo', prepared.firmaRecibo);
   const cleanChanges = cleanUndefined(prepared as Record<string, unknown>);
   await updateDoc(doc(db, 'encomiendas', id), cleanChanges);
   await updateCachedEncomienda(id, changes);
@@ -498,7 +639,8 @@ export const addEncomienda = async (encomienda: Omit<Encomienda, 'id' | 'numeroC
   return createOnline(encomienda);
 };
 
-export const updateEncomienda = async (id: string, data: Partial<Encomienda>): Promise<void> => {
+export const updateEncomienda = async (id: string, changes: Partial<Encomienda>): Promise<void> => {
+  const data = withoutImagelessFirmas(changes);
   const state = await NetInfo.fetch();
   if (!state.isConnected || state.isInternetReachable === false) {
     if (id.startsWith('offline_')) {

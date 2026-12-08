@@ -79,8 +79,8 @@ const stepperStyles = StyleSheet.create({
 
 const SectionHeading = ({ icon, title }: { icon: IconName; title: string }) => (
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-    <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: '#fff7ed', alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={icon} size={17} color={colors.primaryDark} />
+    <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={icon} size={18} color={colors.onPrimary} />
     </View>
     <Text style={styles.sectionTitle}>{title}</Text>
   </View>
@@ -205,14 +205,14 @@ const EncomiendaForm = ({
       // Remitente y destinatario en un solo paso: lado a lado en pantallas anchas, uno debajo del otro en el celular.
       <View style={{ flexDirection: twoColumns ? 'row' : 'column', gap: twoColumns ? 20 : 24 }}>
         <View style={{ flex: twoColumns ? 1 : undefined, gap: 12 }}>
-          <SectionHeading icon="arrow-up-circle-outline" title="Remitente" />
+          <SectionHeading icon="arrow-up" title="Remitente" />
           <Field label="Nombre y apellido" value={form.remitente} onChangeText={value => update('remitente', value)} />
           <Field label="Domicilio" value={form.remitenteDomicilio} onChangeText={value => update('remitenteDomicilio', value)} />
           <Field label="Teléfono" keyboardType="phone-pad" value={form.remitenteTelefono} onChangeText={value => update('remitenteTelefono', value)} />
         </View>
         {!twoColumns && <View style={{ height: 1, backgroundColor: '#e2e8f0' }} />}
         <View style={{ flex: twoColumns ? 1 : undefined, gap: 12 }}>
-          <SectionHeading icon="arrow-down-circle-outline" title="Destinatario" />
+          <SectionHeading icon="arrow-down" title="Destinatario" />
           <Field label="Nombre y apellido" value={form.destinatario} onChangeText={value => update('destinatario', value)} />
           <Field label="Domicilio" value={form.domicilio} onChangeText={value => update('domicilio', value)} />
           <Field label="Teléfono" keyboardType="phone-pad" value={form.destinatarioTelefono} onChangeText={value => update('destinatarioTelefono', value)} />

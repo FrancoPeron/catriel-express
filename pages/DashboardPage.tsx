@@ -1,14 +1,60 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import React, { useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, LayoutChangeEvent, PanResponder, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { Encomienda, EstadoEnvio, AbonoEn, PagoEn } from '../types';
 import EncomiendaList from '../components/EncomiendaList';
 import EncomiendaForm from '../components/EncomiendaForm';
-import { deliveredMonthOf, deliveryDate, getEncomiendaByNumero, getEntregadosByMonth, getOfflineQueue, subscribeEncomiendasByEstado } from '../services/encomiendaService';
+import { deliveredMonthOf, deliveryDate, fetchEncomiendasByEstado, getEncomiendaByNumero, getEntregadosByMonth, getOfflineQueue, subscribeEncomiendasByEstado } from '../services/encomiendaService';
 import { Button, ChipGroup, Icon, IconName, SelectField, colors, showAlert, styles } from '../components/native';
 import MonthPicker from '../components/MonthPicker';
 
 const ITEMS_PER_PAGE = 25;
+
+type TabPageProps = {
+  items: Encomienda[];
+  page: number;
+  pending: boolean;
+  hidden: boolean;
+  header?: React.ReactNode;
+  onEdit: (item: Encomienda) => void;
+  onChanged: () => void;
+  onPage: (page: number) => void;
+  onHeight: (height: number) => void;
+  width: number;
+  ignorePress: () => boolean;
+};
+
+// Una pestaña del carrusel. Está memorizada: al deslizar o cambiar de pestaña no se vuelve a armar.
+const TabPage = React.memo(({ items, page, pending, hidden, header, onEdit, onChanged, onPage, onHeight, width, ignorePress }: TabPageProps) => {
+  const pageCount = Math.ceil(items.length / ITEMS_PER_PAGE);
+  const current = Math.min(page, Math.max(pageCount, 1));
+  const visible = useMemo(() => items.slice((current - 1) * ITEMS_PER_PAGE, current * ITEMS_PER_PAGE), [items, current]);
+  return (
+    <View style={[dashboardStyles.page, { width }]} onLayout={(event: LayoutChangeEvent) => onHeight(event.nativeEvent.layout.height)}>
+      {header}
+      {pending
+        ? (
+          <View style={dashboardStyles.skeletonList} accessibilityLabel="Cargando encomiendas">
+            {[0, 1, 2].map(index => (
+              <View key={index} style={dashboardStyles.skeletonCard}>
+                <View style={[dashboardStyles.skeletonLine, { width: '40%' }]} />
+                <View style={[dashboardStyles.skeletonBlock]} />
+                <View style={[dashboardStyles.skeletonLine, { width: '65%' }]} />
+              </View>
+            ))}
+          </View>
+        )
+        : hidden ? null : <EncomiendaList encomiendas={visible} onEdit={onEdit} onDeleteSuccess={onChanged} onUpdateSuccess={onChanged} ignorePress={ignorePress} />}
+      {!pending && pageCount > 1 && (
+        <View style={dashboardStyles.pagination}>
+          <Button title="Anterior" icon="chevron-back" compact variant="secondary" disabled={current <= 1} onPress={() => onPage(Math.max(1, current - 1))} />
+          <Text style={styles.muted}>Página {current} de {pageCount}</Text>
+          <Button title="Siguiente" icon="chevron-forward" iconRight compact variant="secondary" disabled={current >= pageCount} onPress={() => onPage(Math.min(pageCount, current + 1))} />
+        </View>
+      )}
+    </View>
+  );
+});
 
 // Sin acentos y en minúsculas: "clinica" encuentra "Clínica".
 const normalize = (value: unknown) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-AR');
@@ -16,7 +62,10 @@ const FIRST_MONTH = '2025-10';
 
 const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 
-const DashboardPage = ({ isSyncing }: { isSyncing: boolean }) => {
+// Acciones que la barra inferior del celular dispara sobre esta pantalla.
+export type DashboardHandle = { openNew: () => void; focusSearch: () => void; scrollToTop: () => void };
+
+const DashboardPage = ({ isSyncing, hasBottomNav = false, ref }: { isSyncing: boolean; hasBottomNav?: boolean; ref?: React.Ref<DashboardHandle> }) => {
   const currentMonth = useMemo(() => monthKey(new Date()), []);
   const [refreshing, setRefreshing] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -50,10 +99,20 @@ const DashboardPage = ({ isSyncing }: { isSyncing: boolean }) => {
       console.error('Error al escuchar encomiendas:', error);
       showAlert('Error', 'No se pudieron cargar las encomiendas. Verificá tu conexión e intentá nuevamente.');
     };
-    const stopCamino = subscribeEncomiendasByEstado(EstadoEnvio.EnCamino, setEnCamino, error => { setEnCamino(current => current ?? []); onError(error); });
-    const stopEntrega = subscribeEncomiendasByEstado(EstadoEnvio.EnEntrega, setEnEntrega, error => { setEnEntrega(current => current ?? []); onError(error); });
-    return () => { stopCamino(); stopEntrega(); };
+    let stopEntrega: (() => void) | null = null;
+    const startEntrega = () => {
+      stopEntrega ??= subscribeEncomiendasByEstado(EstadoEnvio.EnEntrega, setEnEntrega, error => { setEnEntrega(current => current ?? []); onError(error); });
+    };
+    startEntregaRef.current = startEntrega;
+    const stopCamino = subscribeEncomiendasByEstado(EstadoEnvio.EnCamino, items => {
+      setEnCamino(items);
+      setTimeout(startEntrega, 300);
+    }, error => { setEnCamino(current => current ?? []); onError(error); startEntrega(); });
+    const fallback = setTimeout(startEntrega, 3000);
+    return () => { clearTimeout(fallback); stopCamino(); stopEntrega?.(); };
   }, []);
+  const startEntregaRef = useRef<() => void>(() => undefined);
+  useEffect(() => { if (filterEstado === EstadoEnvio.EnEntrega) startEntregaRef.current(); }, [filterEstado]);
 
   // 2. Entregados: por mes de entrega, a pedido. Cada mes se lee una vez y queda guardado mientras la app está abierta.
   const [delivered, setDelivered] = useState<Record<string, Encomienda[]>>({});
@@ -99,7 +158,11 @@ const DashboardPage = ({ isSyncing }: { isSyncing: boolean }) => {
 
   const refresh = () => {
     setRefreshing(true);
-    void reloadData().finally(() => setRefreshing(false));
+    const active = filterEstado === EstadoEnvio.EnCamino ? setEnCamino : filterEstado === EstadoEnvio.EnEntrega ? setEnEntrega : null;
+    void Promise.all([
+      reloadData(),
+      active ? fetchEncomiendasByEstado(filterEstado).then(active).catch(error => console.error('No se pudo refrescar:', error)) : null,
+    ]).finally(() => setRefreshing(false));
   };
 
   useEffect(() => {
@@ -141,32 +204,43 @@ const DashboardPage = ({ isSyncing }: { isSyncing: boolean }) => {
     return item.estado === tab;
   };
 
+  // El texto de búsqueda de cada encomienda se prepara una sola vez (sin acentos, en minúsculas),
+  // no en cada tecla. Y la lista se filtra con un valor "diferido": el teclado nunca espera a la lista.
+  const searchIndex = useMemo(() => new Map(encomiendas.map(item => [item, normalize([
+    item.remitente,
+    item.destinatario,
+    item.domicilio,
+    item.remitenteDomicilio,
+    item.observaciones,
+    String(item.numeroComprobante || ''),
+  ].join(' '))])), [encomiendas]);
+  const deferredSearch = useDeferredValue(searchTerm);
   const searched = useMemo(() => {
-    const search = normalize(searchTerm.trim());
+    const search = normalize(deferredSearch.trim());
     return encomiendas
-      .filter(item => !search || [
-        item.remitente,
-        item.destinatario,
-        item.domicilio,
-        item.remitenteDomicilio,
-        item.observaciones,
-        String(item.numeroComprobante || ''),
-      ].some(value => normalize(value).includes(search)))
+      .filter(item => !search || (searchIndex.get(item) ?? '').includes(search))
       .filter(item => !filterAbono || item.abonoEn === filterAbono)
       .filter(item => !filterPagoEn || item.pagoEn === filterPagoEn)
       .filter(item => !filterUser || item.recibioUsuario === filterUser || item.entregoUsuario === filterUser);
-  }, [encomiendas, searchTerm, filterAbono, filterPagoEn, filterUser]);
+  }, [encomiendas, searchIndex, deferredSearch, filterAbono, filterPagoEn, filterUser]);
 
-  const filtered = useMemo(() => {
-    return searched
-      .filter(item => matchesTab(item, filterEstado))
-      .sort((a, b) => {
-        if (a.isOffline !== b.isOffline) return a.isOffline ? -1 : 1;
-        // Entregados: la última entregada primero. Activas: el número más alto (la más nueva) primero.
-        if (filterEstado === EstadoEnvio.Entregado) return deliveryDate(b).getTime() - deliveryDate(a).getTime();
-        return (b.numeroComprobante || 0) - (a.numeroComprobante || 0);
-      });
-  }, [searched, filterEstado, deliveredMonth]);
+  // Las tres pestañas a la vez, cada una ordenada a su manera. No dependen de la pestaña elegida,
+  // así cambiar de pestaña no recalcula ni vuelve a armar ninguna lista.
+  const byTab = useMemo(() => {
+    const result = {} as Record<EstadoEnvio, Encomienda[]>;
+    for (const tab of [EstadoEnvio.EnCamino, EstadoEnvio.EnEntrega, EstadoEnvio.Entregado]) {
+      result[tab] = searched
+        .filter(item => matchesTab(item, tab))
+        .sort((a, b) => {
+          if (a.isOffline !== b.isOffline) return a.isOffline ? -1 : 1;
+          // Entregados: la última entregada primero. Activas: el número más alto (la más nueva) primero.
+          if (tab === EstadoEnvio.Entregado) return deliveryDate(b).getTime() - deliveryDate(a).getTime();
+          return (b.numeroComprobante || 0) - (a.numeroComprobante || 0);
+        });
+    }
+    return result;
+  }, [searched, deliveredMonth]);
+  const filtered = byTab[filterEstado] ?? [];
 
   // Si se escribe solo un número y no está en la pestaña actual, se pregunta al servidor por ese número
   // (una lectura, después de dejar de escribir). Así se encuentra cualquier encomienda, aunque sea vieja o de otro estado.
@@ -202,9 +276,11 @@ const DashboardPage = ({ isSyncing }: { isSyncing: boolean }) => {
     setRemoteVersion(value => value + 1);
   };
 
-  const listPending = filterEstado === EstadoEnvio.EnCamino ? enCamino === null
-    : filterEstado === EstadoEnvio.EnEntrega ? enEntrega === null
-      : !delivered[deliveredMonth];
+  const pendingByTab: Record<string, boolean> = {
+    [EstadoEnvio.EnCamino]: enCamino === null,
+    [EstadoEnvio.EnEntrega]: enEntrega === null,
+    [EstadoEnvio.Entregado]: !delivered[deliveredMonth],
+  };
 
   const tabs: { value: EstadoEnvio; label: string; icon: IconName }[] = [
     { value: EstadoEnvio.EnCamino, label: 'En camino', icon: 'bus-outline' },
@@ -219,23 +295,78 @@ const DashboardPage = ({ isSyncing }: { isSyncing: boolean }) => {
     setFilterUser('');
   };
 
-  const pageCount = Math.ceil(filtered.length / ITEMS_PER_PAGE);
-  const visibleItems = filtered.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+  // Carrusel: las tres listas están armadas una al lado de la otra (no se rearman al cambiar de pestaña)
+  // y se corren con una animación nativa. La posición sale siempre de la pestaña elegida: no puede quedar desfasada.
+  const nativeDriver = Platform.OS !== 'web';
+  const [pagerWidth, setPagerWidth] = useState(0);
+  const [pageHeights, setPageHeights] = useState<Record<string, number>>({});
+  const tabIndex = tabs.findIndex(tab => tab.value === filterEstado);
+  const pagerX = useRef(new Animated.Value(0)).current;
+  const pagerState = useRef({ index: 0, width: 0 });
+  pagerState.current = { index: tabIndex, width: pagerWidth };
+  const lastSwipe = useRef(0);
+  const ignorePress = useCallback(() => Date.now() - lastSwipe.current < 400, []);
+  const slideTo = useCallback((index: number) => {
+    Animated.timing(pagerX, { toValue: -index * pagerState.current.width, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: nativeDriver }).start();
+  }, [pagerX, nativeDriver]);
+  // Al cambiar de pestaña (tocándola o deslizando) o de ancho de pantalla, el carrusel va a su lugar.
+  useEffect(() => { if (pagerWidth) slideTo(tabIndex); }, [tabIndex, pagerWidth, slideTo]);
+  const pagerPan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => { lastSwipe.current = Date.now(); pagerX.stopAnimation(); },
+    onPanResponderMove: (_, g) => {
+      lastSwipe.current = Date.now();
+      const { index, width: w } = pagerState.current;
+      const atEdge = (g.dx > 0 && index === 0) || (g.dx < 0 && index === tabs.length - 1);
+      pagerX.setValue(-index * w + (atEdge ? g.dx * 0.25 : g.dx));
+    },
+    onPanResponderRelease: (_, g) => {
+      lastSwipe.current = Date.now();
+      const { index, width: w } = pagerState.current;
+      let next = index;
+      if (g.dx < -w * 0.2 || g.vx < -0.35) next = Math.min(tabs.length - 1, index + 1);
+      else if (g.dx > w * 0.2 || g.vx > 0.35) next = Math.max(0, index - 1);
+      if (next !== index) setFilterEstado(tabs[next].value);
+      else slideTo(index);
+    },
+    onPanResponderTerminate: () => slideTo(pagerState.current.index),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [pagerX, slideTo]);
+  const heightSetters = useMemo(() => Object.fromEntries(tabs.map(tab => [tab.value, (height: number) =>
+    setPageHeights(current => (Math.abs((current[tab.value] ?? 0) - height) < 1 ? current : { ...current, [tab.value]: height }))])), []);
+
+  const monthHeader = useMemo(() => (
+    <MonthPicker label="Entregadas en" value={deliveredMonth} onChange={value => setDeliveredMonth(value || currentMonth)} min={FIRST_MONTH} max={currentMonth} />
+  ), [deliveredMonth, currentMonth]);
+
+  const reloadRef = useRef(reloadData);
+  reloadRef.current = reloadData;
+  const onChanged = useCallback(() => { void reloadRef.current(); }, []);
+
   useEffect(() => setCurrentPage(1), [searchTerm, filterEstado, filterAbono, filterPagoEn, filterUser, deliveredMonth]);
-  useEffect(() => setCurrentPage(page => Math.min(page, Math.max(pageCount, 1))), [pageCount]);
 
   const openNewForm = () => {
     setSelectedEncomienda(null);
     setIsFormOpen(true);
   };
-  const openEditForm = (item: Encomienda) => {
+  const openEditForm = useCallback((item: Encomienda) => {
     setSelectedEncomienda(item);
     setIsFormOpen(true);
-  };
+  }, []);
   const closeForm = () => {
     setIsFormOpen(false);
     setSelectedEncomienda(null);
   };
+  const focusSearch = () => {
+    listRef.current?.scrollTo({ y: 0, animated: true });
+    searchInputRef.current?.focus();
+  };
+  useImperativeHandle(ref, () => ({
+    openNew: openNewForm,
+    focusSearch,
+    scrollToTop: () => listRef.current?.scrollTo({ y: 0, animated: true }),
+  }));
   const handleSave = () => {
     closeForm();
     void reloadData();
@@ -338,10 +469,6 @@ const DashboardPage = ({ isSyncing }: { isSyncing: boolean }) => {
             })}
           </View>
 
-          {filterEstado === EstadoEnvio.Entregado && (
-            <MonthPicker label="Entregadas en" value={deliveredMonth} onChange={value => setDeliveredMonth(value || currentMonth)} min={FIRST_MONTH} max={currentMonth} />
-          )}
-
           {remote && (
             <View style={dashboardStyles.remote}>
               <View style={dashboardStyles.remoteHeader}>
@@ -365,51 +492,48 @@ const DashboardPage = ({ isSyncing }: { isSyncing: boolean }) => {
             </View>
           )}
 
-          {listPending
-            ? (
-              <View style={dashboardStyles.skeletonList} accessibilityLabel="Cargando encomiendas">
-                {[0, 1, 2].map(index => (
-                  <View key={index} style={dashboardStyles.skeletonCard}>
-                    <View style={[dashboardStyles.skeletonLine, { width: '40%' }]} />
-                    <View style={[dashboardStyles.skeletonBlock]} />
-                    <View style={[dashboardStyles.skeletonLine, { width: '65%' }]} />
-                  </View>
+          <View
+            onLayout={event => setPagerWidth(event.nativeEvent.layout.width)}
+            style={[dashboardStyles.pagerFrame, pageHeights[filterEstado] ? { height: pageHeights[filterEstado] } : undefined]}
+            {...pagerPan.panHandlers}
+          >
+            {pagerWidth > 0 && (
+              <Animated.View style={[dashboardStyles.pagerRow, { width: pagerWidth * tabs.length, transform: [{ translateX: pagerX }] }]}>
+                {tabs.map(tab => (
+                  <TabPage
+                    key={tab.value}
+                    width={pagerWidth}
+                    items={byTab[tab.value]}
+                    page={tab.value === filterEstado ? currentPage : 1}
+                    pending={pendingByTab[tab.value]}
+                    hidden={tab.value === filterEstado && !!remote && !byTab[tab.value].length}
+                    header={tab.value === EstadoEnvio.Entregado ? monthHeader : undefined}
+                    onEdit={openEditForm}
+                    onChanged={onChanged}
+                    onPage={setCurrentPage}
+                    onHeight={heightSetters[tab.value]}
+                    ignorePress={ignorePress}
+                  />
                 ))}
-              </View>
-            )
-            : (remote && !visibleItems.length) ? null : <EncomiendaList
-                encomiendas={visibleItems}
-                onEdit={openEditForm}
-                onDeleteSuccess={() => void reloadData()}
-                onUpdateSuccess={() => void reloadData()}
-              />}
-
-          {!listPending && pageCount > 1 && (
-            <View style={dashboardStyles.pagination}>
-              <Button title="Anterior" icon="chevron-back" compact variant="secondary" disabled={currentPage <= 1} onPress={() => setCurrentPage(page => Math.max(1, page - 1))} />
-              <Text style={styles.muted}>Página {currentPage} de {pageCount}</Text>
-              <Button title="Siguiente" icon="chevron-forward" iconRight compact variant="secondary" disabled={currentPage >= pageCount} onPress={() => setCurrentPage(page => Math.min(pageCount, page + 1))} />
-            </View>
-          )}
+              </Animated.View>
+            )}
+          </View>
         </View>
       </ScrollView>
 
-      <Pressable
+      {!hasBottomNav && <Pressable
         accessibilityRole="button"
         accessibilityLabel="Crear nueva encomienda"
         onPress={openNewForm}
         style={({ pressed }) => [dashboardStyles.fab, isPhone && dashboardStyles.fabAboveSearch, pressed && { opacity: 0.82, transform: [{ scale: 0.96 }] }]}
       >
         <Icon name="add" size={32} color={colors.onPrimary} />
-      </Pressable>
-      {isPhone && (
+      </Pressable>}
+      {isPhone && !hasBottomNav && (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Buscar encomiendas"
-          onPress={() => {
-            listRef.current?.scrollTo({ y: 0, animated: true });
-            searchInputRef.current?.focus();
-          }}
+          onPress={focusSearch}
           style={({ pressed }) => [dashboardStyles.fab, dashboardStyles.searchFab, pressed && { opacity: 0.82, transform: [{ scale: 0.96 }] }]}
         >
           <Icon name="search" size={22} color="#000000" />
@@ -422,6 +546,9 @@ const DashboardPage = ({ isSyncing }: { isSyncing: boolean }) => {
 };
 
 const dashboardStyles = StyleSheet.create({
+  pagerFrame: { overflow: 'hidden' },
+  pagerRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  page: { gap: 14 },
   skeletonList: { gap: 12 },
   skeletonCard: { padding: 16, gap: 12, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: '#eef2f6' },
   skeletonLine: { height: 14, borderRadius: 7, backgroundColor: '#eef2f6' },
@@ -454,4 +581,5 @@ const dashboardStyles = StyleSheet.create({
   searchFab: { bottom: 22, width: 52, height: 52, borderRadius: 26, right: 26, backgroundColor: colors.surface, borderWidth: 1, borderColor: '#cbd5e1' },
 });
 
-export default DashboardPage;
+// Memorizada: abrir el perfil u otros cambios de la pantalla principal no vuelven a armar las listas.
+export default React.memo(DashboardPage);

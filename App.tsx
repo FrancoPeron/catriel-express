@@ -1,19 +1,27 @@
 import NetInfo from '@react-native-community/netinfo';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Modal, Platform, Pressable, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './components/Typography';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
+import Feather from '@expo/vector-icons/Feather';
 import { fontAssets } from './components/Typography';
 import BrandLogo from './public/logo.svg';
 import { AuthProvider, useAuth } from './hooks/useAuth';
-import DashboardPage from './pages/DashboardPage';
+import DashboardPage, { DashboardHandle } from './pages/DashboardPage';
 import EstadisticasPage from './pages/EstadisticasPage';
+import EmpleadosPage from './pages/EmpleadosPage';
 import LoginPage from './pages/LoginPage';
 import { syncOfflineChanges } from './services/encomiendaService';
 import { Avatar, Icon, IconName, LoadingView, colors, confirmAction, showAlert } from './components/native';
 
-type Page = 'dashboard' | 'statistics';
+type Page = 'dashboard' | 'statistics' | 'employees';
+
+const PAGES: { key: Page; icon: IconName; label: string; adminOnly: boolean }[] = [
+  { key: 'dashboard', icon: 'cube-outline', label: 'Encomiendas', adminOnly: false },
+  { key: 'statistics', icon: 'stats-chart-outline', label: 'Estadísticas', adminOnly: true },
+  { key: 'employees', icon: 'people-outline', label: 'Empleados', adminOnly: true },
+];
 
 const TabLabel = ({ icon, label, active }: { icon: IconName; label: string; active: boolean }) => (
   <View style={appStyles.tabContent}>
@@ -22,14 +30,36 @@ const TabLabel = ({ icon, label, active }: { icon: IconName; label: string; acti
   </View>
 );
 
+const BottomTab = ({ icon, iconSize = 22, label, active, onPress, children }: { icon?: IconName; iconSize?: number; label: string; active: boolean; onPress: () => void; children?: React.ReactNode }) => (
+  <Pressable
+    onPress={onPress}
+    accessibilityRole="tab"
+    accessibilityState={{ selected: active }}
+    accessibilityLabel={label}
+    style={appStyles.bottomTab}
+  >
+    {({ pressed }) => (
+      <>
+        <View style={[appStyles.bottomIndicator, active && appStyles.bottomIndicatorActive, pressed && appStyles.bottomIndicatorPressed]}>
+          {children ?? <Icon name={icon!} size={iconSize} color={active ? colors.primaryDark : colors.muted} />}
+        </View>
+        <Text style={[appStyles.bottomTabText, active && appStyles.bottomTabTextActive]}>{label}</Text>
+      </>
+    )}
+  </Pressable>
+);
+
 const AppContent = () => {
   const { user, userProfile, loading, isAdmin, logout } = useAuth();
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
-  const [hasOpenedStatistics, setHasOpenedStatistics] = useState(false);
+  // Las secciones de administración se montan recién la primera vez que se abren.
+  const [openedPages, setOpenedPages] = useState<Page[]>(['dashboard']);
   const [isOffline, setIsOffline] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const isSyncingRef = useRef(false);
+  const dashboardRef = useRef<DashboardHandle>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const compactHeader = width < 720;
@@ -75,6 +105,13 @@ const AppContent = () => {
     });
   }, []);
 
+  // Con el teclado abierto la barra inferior se oculta para no tapar el contenido.
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+
   const handleLogout = async () => {
     if (!await confirmAction('Cerrar sesión', '¿Querés salir de Catriel Express?')) return;
     try {
@@ -85,16 +122,27 @@ const AppContent = () => {
     }
   };
 
-  const openStatistics = () => {
-    setHasOpenedStatistics(true);
-    setCurrentPage('statistics');
+  const openPage = (page: Page) => {
+    setOpenedPages(pages => (pages.includes(page) ? pages : [...pages, page]));
+    setCurrentPage(page);
+  };
+  const visiblePages = PAGES.filter(page => isAdmin || !page.adminOnly);
+
+  // Acciones de la barra inferior: si se está en otra sección, primero se vuelve a encomiendas.
+  const goHome = () => {
+    if (currentPage === 'dashboard') dashboardRef.current?.scrollToTop();
+    else openPage('dashboard');
+  };
+  const runOnDashboard = (action: (dashboard: DashboardHandle) => void) => {
+    openPage('dashboard');
+    requestAnimationFrame(() => { if (dashboardRef.current) action(dashboardRef.current); });
   };
 
   if (loading) return <LoadingView message="Preparando Catriel Express..." />;
   if (!userProfile) return <LoginPage />;
 
   return (
-    <SafeAreaView style={appStyles.safeArea} edges={['left', 'right', 'bottom']}>
+    <SafeAreaView style={appStyles.safeArea} edges={compactHeader ? ['left', 'right'] : ['left', 'right', 'bottom']}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       {/* La franja del notch/barra de estado se pinta del mismo blanco que el encabezado. */}
       <View style={{ height: insets.top, backgroundColor: colors.surface }} />
@@ -104,38 +152,58 @@ const AppContent = () => {
           <Text style={appStyles.offlineText}>Sin conexión. Los cambios se guardarán y sincronizarán al reconectar.</Text>
         </View>
       )}
-      <View style={appStyles.header}>
-        <Pressable onPress={() => setCurrentPage('dashboard')} accessibilityRole="button" accessibilityLabel="Ir a encomiendas" style={appStyles.brand}>
+      <View style={[appStyles.header, compactHeader && appStyles.headerCompact]}>
+        <Pressable onPress={() => openPage('dashboard')} accessibilityRole="button" accessibilityLabel="Ir a encomiendas" style={appStyles.brand}>
           <BrandLogo width={132} height={48} />
         </Pressable>
         {!compactHeader && (
           <View style={appStyles.navigation}>
-            <Pressable onPress={() => setCurrentPage('dashboard')} accessibilityRole="tab" accessibilityState={{ selected: currentPage === 'dashboard' }} style={[appStyles.tab, currentPage === 'dashboard' && appStyles.activeTab]}>
-              <TabLabel icon="cube-outline" label="Encomiendas" active={currentPage === 'dashboard'} />
-            </Pressable>
-            {isAdmin && (
-              <Pressable onPress={openStatistics} accessibilityRole="tab" accessibilityState={{ selected: currentPage === 'statistics' }} style={[appStyles.tab, currentPage === 'statistics' && appStyles.activeTab]}>
-                <TabLabel icon="stats-chart-outline" label="Estadísticas" active={currentPage === 'statistics'} />
+            {visiblePages.map(page => (
+              <Pressable key={page.key} onPress={() => openPage(page.key)} accessibilityRole="tab" accessibilityState={{ selected: currentPage === page.key }} style={[appStyles.tab, currentPage === page.key && appStyles.activeTab]}>
+                <TabLabel icon={page.icon} label={page.label} active={currentPage === page.key} />
               </Pressable>
-            )}
+            ))}
           </View>
         )}
-        <Pressable onPress={() => setProfileOpen(true)} style={[appStyles.profileButton, compactHeader && appStyles.profileButtonCompact]} accessibilityRole="button" accessibilityLabel="Abrir perfil de usuario">
-          <Avatar name={userProfile.displayName} photoURL={userProfile.photoURL} size={36} />
-          {!compactHeader && (
+        {/* En el celular el perfil está en la barra inferior. */}
+        {!compactHeader && (
+          <Pressable onPress={() => setProfileOpen(true)} style={appStyles.profileButton} accessibilityRole="button" accessibilityLabel="Abrir perfil de usuario">
+            <Avatar name={userProfile.displayName} photoURL={userProfile.photoURL} size={36} />
             <View style={appStyles.profileCopy}>
               <Text style={appStyles.profileName} numberOfLines={1}>{userProfile.displayName}</Text>
               <Text style={appStyles.profileRole}>{userProfile.role}</Text>
             </View>
-          )}
-        </Pressable>
+          </Pressable>
+        )}
       </View>
       <View style={{ flex: 1, display: currentPage === 'dashboard' ? 'flex' : 'none' }}>
-        <DashboardPage isSyncing={isSyncing} />
+        <DashboardPage ref={dashboardRef} isSyncing={isSyncing} hasBottomNav={compactHeader} />
       </View>
-      {isAdmin && hasOpenedStatistics && (
+      {isAdmin && openedPages.includes('statistics') && (
         <View style={{ flex: 1, display: currentPage === 'statistics' ? 'flex' : 'none' }}>
           <EstadisticasPage />
+        </View>
+      )}
+      {isAdmin && openedPages.includes('employees') && (
+        <View style={{ flex: 1, display: currentPage === 'employees' ? 'flex' : 'none' }}>
+          <EmpleadosPage />
+        </View>
+      )}
+      {compactHeader && !keyboardOpen && (
+        <View style={[appStyles.bottomDock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <View style={appStyles.bottomBar} accessibilityRole="tablist">
+          {/* Casa de trazo fino (Feather), más minimalista que la de Ionicons. */}
+          <BottomTab label="Inicio" active={currentPage === 'dashboard' && !profileOpen} onPress={goHome}>
+            <Feather name="home" size={21} color={currentPage === 'dashboard' && !profileOpen ? colors.primaryDark : colors.muted} />
+          </BottomTab>
+          <BottomTab icon="search" label="Buscar" active={false} onPress={() => runOnDashboard(dashboard => dashboard.focusSearch())} />
+          <BottomTab icon="add" iconSize={30} label="Nueva" active={false} onPress={() => runOnDashboard(dashboard => dashboard.openNew())} />
+          <BottomTab label="Perfil" active={currentPage !== 'dashboard' || profileOpen} onPress={() => setProfileOpen(true)}>
+            <View style={[appStyles.bottomAvatar, (currentPage !== 'dashboard' || profileOpen) && appStyles.bottomAvatarActive]}>
+              <Avatar name={userProfile.displayName} photoURL={userProfile.photoURL} size={22} />
+            </View>
+          </BottomTab>
+        </View>
         </View>
       )}
       <Modal visible={profileOpen} transparent animationType="fade" onRequestClose={() => setProfileOpen(false)}>
@@ -148,22 +216,14 @@ const AppContent = () => {
               <Text style={appStyles.profileDialogRole}>{userProfile.role}</Text>
             </View>
             {/* En el celular no hay pestañas: desde acá se pasa de una sección a la otra. */}
-            {isAdmin && (currentPage === 'statistics' ? (
+            {isAdmin && visiblePages.filter(page => page.key !== currentPage).map(page => (
               <Pressable
-                onPress={() => { setCurrentPage('dashboard'); setProfileOpen(false); }}
+                key={page.key}
+                onPress={() => { openPage(page.key); setProfileOpen(false); }}
                 style={appStyles.profileAction}
               >
-                <Icon name="cube-outline" size={20} color={colors.text} />
-                <Text style={appStyles.profileActionText}>Encomiendas</Text>
-                <Icon name="chevron-forward" size={18} color={colors.muted} />
-              </Pressable>
-            ) : (
-              <Pressable
-                onPress={() => { openStatistics(); setProfileOpen(false); }}
-                style={appStyles.profileAction}
-              >
-                <Icon name="stats-chart-outline" size={20} color={colors.text} />
-                <Text style={appStyles.profileActionText}>Estadísticas y administración</Text>
+                <Icon name={page.icon} size={20} color={colors.text} />
+                <Text style={appStyles.profileActionText}>{page.label}</Text>
                 <Icon name="chevron-forward" size={18} color={colors.muted} />
               </Pressable>
             ))}
@@ -202,8 +262,18 @@ const appStyles = StyleSheet.create({
   tabText: { color: colors.muted, fontWeight: '600', fontSize: 14 },
   activeTabText: { color: colors.primaryDark },
   profileButton: { marginLeft: 'auto', maxWidth: 220, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 10, paddingLeft: 4, borderRadius: 24, backgroundColor: '#f1f5f9' },
-  // En el celular solo se ve la foto: el botón es un círculo con la foto centrada.
-  profileButtonCompact: { width: 48, height: 48, paddingLeft: 0, paddingRight: 0, justifyContent: 'center' },
+  headerCompact: { minHeight: 60, justifyContent: 'center' },
+  // Barra inferior flotante: una cápsula blanca con sombra, separada de los bordes.
+  bottomDock: { paddingHorizontal: 14, paddingTop: 8, backgroundColor: colors.background },
+  bottomBar: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 6, borderRadius: 26, backgroundColor: colors.surface, borderWidth: 1, borderColor: '#eef2f6', elevation: 10, shadowColor: '#0f172a', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
+  bottomTab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  bottomIndicator: { width: 58, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  bottomIndicatorActive: { backgroundColor: colors.primaryLight },
+  bottomIndicatorPressed: { backgroundColor: '#f1f5f9', transform: [{ scale: 0.94 }] },
+  bottomTabText: { color: colors.muted, fontSize: 11, fontWeight: '600', letterSpacing: 0.2 },
+  bottomTabTextActive: { color: colors.primaryDark, fontWeight: '800' },
+  bottomAvatar: { padding: 1.5, borderRadius: 14, borderWidth: 2, borderColor: 'transparent' },
+  bottomAvatarActive: { borderColor: colors.primary },
   profileCopy: { maxWidth: 150 },
   profileName: { color: colors.text, fontSize: 14, fontWeight: '700' },
   profileRole: { color: colors.muted, fontSize: 12 },

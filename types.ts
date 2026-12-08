@@ -27,6 +27,9 @@ export interface Firma {
     aclaracion: string;
     fecha: string; // ISO string
     separada?: boolean; // true = la imagen está guardada aparte
+    // Solo en el dispositivo: la imagen está en el servidor, dentro de la encomienda, pero no se descargó
+    // (listas rápidas y copia guardada). Una firma así nunca se vuelve a escribir.
+    sinImagen?: boolean;
 }
 
 export interface Encomienda {

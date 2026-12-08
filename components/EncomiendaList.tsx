@@ -15,6 +15,8 @@ type Props = {
   onEdit: (encomienda: Encomienda) => void;
   onDeleteSuccess: () => void;
   onUpdateSuccess: () => void;
+  // true justo después de deslizar entre pestañas: ese toque no abre la tarjeta.
+  ignorePress?: () => boolean;
 };
 
 const dateText = (encomienda: Encomienda) => encomienda.fechaCreacion.toDate().toLocaleDateString('es-AR');
@@ -49,7 +51,7 @@ const DetailGrid = ({ columns, children }: { columns: number; children: React.Re
   );
 };
 
-const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess }: Props) => {
+const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess, ignorePress }: Props) => {
   const { user, isAdmin } = useAuth();
   const { width } = useWindowDimensions();
   const isPhone = width < 600;
@@ -354,7 +356,7 @@ const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess 
       {encomiendas.map(item => {
         const badge = statusStyle(item.estado);
         return (
-          <Pressable key={item.id} onPress={() => setSelected(item)} style={state => [listStyles.card, (state as { hovered?: boolean }).hovered && listStyles.hovered, state.pressed && listStyles.pressed]}>
+          <Pressable key={item.id} onPress={() => { if (!ignorePress?.()) setSelected(item); }} style={state => [listStyles.card, (state as { hovered?: boolean }).hovered && listStyles.hovered, state.pressed && listStyles.pressed]}>
             {/* 1. Identificación: número y fecha a la izquierda, estado en la esquina derecha. */}
             <View style={listStyles.cardTop}>
               <View style={listStyles.cardTopLeft}>
@@ -420,7 +422,7 @@ const EncomiendaList = ({ encomiendas, onEdit, onDeleteSuccess, onUpdateSuccess 
           </Pressable>
         </Modal>
       ) : (
-        <AppModal visible={!!selected} onClose={() => setSelected(null)} title={`Encomienda #${selected?.numeroComprobante || 'Pendiente'}`} footer={detailFooter}>
+        <AppModal swipeToClose visible={!!selected} onClose={() => setSelected(null)} title={`Encomienda #${selected?.numeroComprobante || 'Pendiente'}`} footer={detailFooter}>
           {detailContent}
         </AppModal>
       )}

@@ -15,6 +15,7 @@ try {
 }
 
 // En React Native el canal de streaming de Firestore no funciona bien: las escuchas en vivo van por long polling.
-const db = initializeFirestore(app, { experimentalForceLongPolling: true });
+// timeoutSeconds: cada pedido de long polling se cierra a los 5 s (en vez de 30), así los cambios llegan antes.
+const db = initializeFirestore(app, { experimentalForceLongPolling: true, experimentalLongPollingOptions: { timeoutSeconds: 5 } });
 
 export { app, auth, db };

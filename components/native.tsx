@@ -1,7 +1,9 @@
-import React, { ReactNode, useState } from 'react';
+import React, { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  PanResponder,
   Image,
   Modal,
   Platform,
@@ -368,22 +370,60 @@ export const AppModal = ({
   onClose,
   children,
   footer,
+  swipeToClose = false,
 }: {
   visible: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  // En el teléfono, deslizar hacia abajo (desde arriba de todo) cierra el modal.
+  // No usar en modales con firma: el trazo hacia abajo lo cerraría.
+  swipeToClose?: boolean;
 }) => {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const dialog = Platform.OS === 'web' && width >= 720;
+  const nativeDriver = Platform.OS !== 'web';
+  const translateY = useRef(new Animated.Value(0)).current;
+  const scrollTop = useRef(0);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const heightRef = useRef(height);
+  heightRef.current = height;
+  useEffect(() => {
+    if (visible) {
+      translateY.setValue(0);
+      scrollTop.current = 0;
+    }
+  }, [visible, translateY]);
+  const pan = useMemo(() => PanResponder.create({
+    // Solo un gesto claramente hacia abajo y con el contenido arriba de todo; si no, es scroll normal.
+    onMoveShouldSetPanResponderCapture: (_, g) => swipeToClose && scrollTop.current <= 0 && g.dy > 10 && g.dy > Math.abs(g.dx) * 1.5,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_, g) => translateY.setValue(Math.max(0, g.dy)),
+    onPanResponderRelease: (_, g) => {
+      if (g.dy > 120 || g.vy > 0.8) {
+        Animated.timing(translateY, { toValue: heightRef.current, duration: 180, useNativeDriver: nativeDriver }).start(() => closeRef.current());
+      } else {
+        Animated.spring(translateY, { toValue: 0, useNativeDriver: nativeDriver, bounciness: 0, speed: 20 }).start();
+      }
+    },
+    onPanResponderTerminate: () => Animated.spring(translateY, { toValue: 0, useNativeDriver: nativeDriver, bounciness: 0, speed: 20 }).start(),
+  }), [swipeToClose, translateY, nativeDriver]);
+  const backdropOpacity = translateY.interpolate({ inputRange: [0, Math.max(height, 1)], outputRange: [1, 0], extrapolate: 'clamp' });
   const content = (
     <>
+      {swipeToClose && !dialog && <View style={modalStyles.handleRow}><View style={modalStyles.handle} /></View>}
       <View style={[modalStyles.header, dialog && modalStyles.dialogHeader]}>
         <Text style={modalStyles.title}>{title}</Text>
         <CloseButton onPress={onClose} />
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[modalStyles.body, dialog && modalStyles.dialogBody]}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[modalStyles.body, dialog && modalStyles.dialogBody]}
+        onScroll={event => { scrollTop.current = event.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={16}
+      >
         {children}
       </ScrollView>
       {footer && <View style={[modalStyles.footer, dialog && modalStyles.dialogFooter]}>{footer}</View>}
@@ -399,6 +439,20 @@ export const AppModal = ({
             {content}
           </Pressable>
         </Pressable>
+      </Modal>
+    );
+  }
+  if (swipeToClose) {
+    return (
+      <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+        <Animated.View style={[StyleSheet.absoluteFill, modalStyles.sheetBackdrop, { opacity: backdropOpacity }]} pointerEvents="none" />
+        <SafeAreaProvider>
+          <Animated.View style={{ flex: 1, transform: [{ translateY }] }} {...pan.panHandlers}>
+            <SafeAreaView style={modalStyles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
+              <View style={modalStyles.container}>{content}</View>
+            </SafeAreaView>
+          </Animated.View>
+        </SafeAreaProvider>
       </Modal>
     );
   }
@@ -426,6 +480,9 @@ const modalStyles = StyleSheet.create({
   title: { flex: 1, marginRight: 12, color: colors.text, fontSize: 19, fontWeight: '800' },
   body: { padding: 16, paddingBottom: 28, gap: 14 },
   footer: { padding: 14, borderTopWidth: 1, borderTopColor: '#e5e7eb', backgroundColor: colors.surface },
+  handleRow: { alignItems: 'center', paddingTop: 8, backgroundColor: colors.surface },
+  handle: { width: 40, height: 5, borderRadius: 3, backgroundColor: '#cbd5e1' },
+  sheetBackdrop: { backgroundColor: 'rgba(15, 23, 42, 0.35)' },
 });
 
 export const LoadingView = ({ message = 'Cargando...' }: { message?: string }) => (
