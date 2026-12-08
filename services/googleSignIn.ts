@@ -17,3 +17,13 @@ export const signInWithGoogle = async () => {
   if (!idToken) throw new Error('Google no devolvió el token de autenticación. Verificá el cliente OAuth web configurado.');
   await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
 };
+
+// Al cerrar sesión se olvida también la cuenta de Google del teléfono: así la próxima vez aparece el selector
+// y se puede entrar con otra cuenta (si no, Google vuelve a entrar solo con la última).
+export const signOutFromGoogle = async () => {
+  try {
+    await GoogleSignin.signOut();
+  } catch (error) {
+    console.warn('No se pudo cerrar la sesión de Google en el teléfono:', error);
+  }
+};

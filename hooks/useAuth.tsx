@@ -10,7 +10,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { auth } from '../firebase';
 import { UserProfile } from '../types';
 import { handleUserProfileCreation, isAdminEmail } from '../services/userService';
-import { signInWithGoogle } from '../services/googleSignIn';
+import { signInWithGoogle, signOutFromGoogle } from '../services/googleSignIn';
 import { showAlert } from '../components/native';
 import { copiarAlEmuladorSiSePidio } from '../services/copiarAlEmulador';
 
@@ -42,6 +42,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = useCallback(async () => {
     await signOut(auth);
+    await signOutFromGoogle();
     await cacheProfile(null);
   }, [cacheProfile]);
 

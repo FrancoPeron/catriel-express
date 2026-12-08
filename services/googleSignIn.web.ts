@@ -15,5 +15,11 @@ export const signInWithGoogle = async () => {
     await signInWithCredential(auth, GoogleAuthProvider.credential(testToken));
     return;
   }
-  await signInWithPopup(auth, new GoogleAuthProvider());
+  // select_account: Google siempre pregunta con qué cuenta entrar (para poder cambiar de cuenta).
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  await signInWithPopup(auth, provider);
 };
+
+// En la web no queda nada guardado de Google en la app: el selector aparece igual en el próximo ingreso.
+export const signOutFromGoogle = async () => undefined;
