@@ -2,16 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from './Typography';
 import { Field, Icon, colors } from './native';
-import { ClienteGuardado, buscarClientes, getSugerencias, olvidarCliente } from '../services/clientHistory';
+import { ClienteGuardado, buscarClientes, getSugerencias, normalizar, olvidarCliente } from '../services/clientHistory';
 
 // Campo "Nombre y apellido" con sugerencias del historial local del usuario.
-// Al elegir una sugerencia se completan también el domicilio y el teléfono.
+// Al elegir una sugerencia se completan también el domicilio y el teléfono. Si se escribe completo el nombre
+// de un cliente conocido, se completan solos el domicilio y el teléfono que estén vacíos.
 
 type Props = {
   uid?: string;
   value: string;
   onChangeText: (value: string) => void;
-  onPick: (cliente: ClienteGuardado) => void;
+  /** soloVacios: completar únicamente los campos que todavía no tienen nada. */
+  onPick: (cliente: ClienteGuardado, soloVacios: boolean) => void;
 };
 
 const ClientNameField = ({ uid, value, onChangeText, onPick }: Props) => {
@@ -19,15 +21,28 @@ const ClientNameField = ({ uid, value, onChangeText, onPick }: Props) => {
   const [focused, setFocused] = useState(false);
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    if (uid) void getSugerencias(uid).then(setClientes);
-  }, [uid]);
+  // Se vuelve a leer al enfocar: las encomiendas guardadas en el teléfono pueden haber cambiado desde que se abrió la app.
+  const reload = () => { if (uid) void getSugerencias(uid).then(setClientes); };
+  useEffect(reload, [uid]);
   useEffect(() => () => { if (blurTimer.current) clearTimeout(blurTimer.current); }, []);
 
   const sugerencias = useMemo(() => (focused ? buscarClientes(clientes, value) : []), [clientes, value, focused]);
 
+  // Nombre escrito completo de un cliente conocido: se completan sus datos sin tener que elegirlo.
+  const lastAuto = useRef('');
+  useEffect(() => {
+    const key = normalizar(value);
+    if (!key || key === lastAuto.current) return;
+    const exacto = clientes.find(cliente => normalizar(cliente.nombre) === key);
+    if (exacto) {
+      lastAuto.current = key;
+      onPick(exacto, true);
+    }
+  }, [value, clientes, onPick]);
+
   const pick = (cliente: ClienteGuardado) => {
-    onPick(cliente);
+    lastAuto.current = normalizar(cliente.nombre);
+    onPick(cliente, false);
     setFocused(false);
   };
   const forget = async (cliente: ClienteGuardado) => {
@@ -46,6 +61,7 @@ const ClientNameField = ({ uid, value, onChangeText, onPick }: Props) => {
         onFocus={() => {
           if (blurTimer.current) clearTimeout(blurTimer.current);
           setFocused(true);
+          reload();
         }}
         // En la web el blur llega antes que el toque en la sugerencia: se espera un momento antes de ocultarlas.
         onBlur={() => { blurTimer.current = setTimeout(() => setFocused(false), 200); }}

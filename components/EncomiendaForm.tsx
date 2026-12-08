@@ -1,5 +1,5 @@
 // Formulario para cargar o editar una encomienda, con la firma de quien la entrega en el local.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './Typography';
 import { Timestamp } from '../lib/firestore';
@@ -10,7 +10,7 @@ import { AppModal, Button, Field, Icon, IconName, SelectField, colors, showAlert
 import SignaturePad, { SignaturePadRef } from './SignaturePad';
 import { withModificacion } from '../utils/modificaciones';
 import ClientNameField from './ClientNameField';
-import { getPreciosFrecuentes, recordarClientes, recordarPrecio } from '../services/clientHistory';
+import { ClienteGuardado, getPreciosFrecuentes, recordarClientes, recordarPrecio } from '../services/clientHistory';
 import { money } from '../utils/format';
 
 type FormValues = Omit<Encomienda, 'id' | 'numeroComprobante' | 'fechaCreacion' | 'recibioUsuario' | 'entregoUsuario' | 'firmaEntrega' | 'firmaRecibo' | 'isOffline' | 'modificaciones'>;
@@ -163,6 +163,21 @@ const EncomiendaForm = ({
     setAclaracion(encomienda?.firmaEntrega?.aclaracion || '');
   }, [encomienda, isOpen]);
 
+  // Elegir un cliente sugerido completa sus datos; con soloVacios (nombre escrito completo) no pisa lo que ya se cargó.
+  const fill = (actual: string | undefined, nuevo: string, soloVacios: boolean) => (soloVacios && actual?.trim() ? actual : nuevo || actual || '');
+  const pickRemitente = useCallback((cliente: ClienteGuardado, soloVacios: boolean) => setForm(current => ({
+    ...current,
+    remitente: soloVacios ? current.remitente : cliente.nombre,
+    remitenteDomicilio: fill(current.remitenteDomicilio, cliente.domicilio, soloVacios),
+    remitenteTelefono: fill(current.remitenteTelefono, cliente.telefono, soloVacios),
+  })), []);
+  const pickDestinatario = useCallback((cliente: ClienteGuardado, soloVacios: boolean) => setForm(current => ({
+    ...current,
+    destinatario: soloVacios ? current.destinatario : cliente.nombre,
+    domicilio: fill(current.domicilio, cliente.domicilio, soloVacios),
+    destinatarioTelefono: fill(current.destinatarioTelefono, cliente.telefono, soloVacios),
+  })), []);
+
   const update = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
     setForm(current => ({ ...current, [key]: value }));
   };
@@ -232,7 +247,7 @@ const EncomiendaForm = ({
             uid={user?.uid}
             value={form.remitente}
             onChangeText={value => update('remitente', value)}
-            onPick={cliente => setForm(current => ({ ...current, remitente: cliente.nombre, remitenteDomicilio: cliente.domicilio || current.remitenteDomicilio, remitenteTelefono: cliente.telefono || current.remitenteTelefono }))}
+            onPick={pickRemitente}
           />
           <Field label="Domicilio" value={form.remitenteDomicilio} onChangeText={value => update('remitenteDomicilio', value)} />
           <Field label="Teléfono" keyboardType="phone-pad" value={form.remitenteTelefono} onChangeText={value => update('remitenteTelefono', value)} />
@@ -244,7 +259,7 @@ const EncomiendaForm = ({
             uid={user?.uid}
             value={form.destinatario}
             onChangeText={value => update('destinatario', value)}
-            onPick={cliente => setForm(current => ({ ...current, destinatario: cliente.nombre, domicilio: cliente.domicilio || current.domicilio, destinatarioTelefono: cliente.telefono || current.destinatarioTelefono }))}
+            onPick={pickDestinatario}
           />
           <Field label="Domicilio" value={form.domicilio} onChangeText={value => update('domicilio', value)} />
           <Field label="Teléfono" keyboardType="phone-pad" value={form.destinatarioTelefono} onChangeText={value => update('destinatarioTelefono', value)} />
