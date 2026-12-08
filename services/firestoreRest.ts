@@ -1,5 +1,6 @@
 import { Timestamp } from 'firebase/firestore';
 import { app, auth } from '../firebase';
+import { emulatorHost, EMULATOR_PORTS } from '../firebaseConfig';
 
 // Consultas de una sola vez por la API HTTP de Firestore.
 // En el teléfono el SDK usa "long polling" y la primera respuesta puede tardar muchos segundos;
@@ -75,7 +76,7 @@ export const runRestQuery = async <T extends { id?: string }>(spec: RestQuery): 
   };
   const projectId = app.options.projectId;
   const response = await fetch(
-    `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery`,
+    `${emulatorHost ? `http://${emulatorHost}:${EMULATOR_PORTS.firestore}` : 'https://firestore.googleapis.com'}/v1/projects/${projectId}/databases/(default)/documents:runQuery`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

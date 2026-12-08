@@ -14,7 +14,10 @@
     "web": "expo start --web",
     "build": "expo export --platform web",
     "typecheck": "tsc --noEmit",
-    "build:android:preview": "npx eas-cli build --platform android --profile preview"
+    "build:android:preview": "npx eas-cli build --platform android --profile preview",
+    "emuladores": "npx -y firebase-tools@14 emulators:start --project norte-d2b48 --import=./emulator-data --export-on-exit=./emulator-data",
+    "emuladores:cargar": "node scripts/cargar-datos-prueba.mjs",
+    "dev:emulador": "node scripts/dev-emulador.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",

@@ -13,6 +13,7 @@ import EstadisticasPage from './pages/EstadisticasPage';
 import EmpleadosPage from './pages/EmpleadosPage';
 import LoginPage from './pages/LoginPage';
 import { syncOfflineChanges } from './services/encomiendaService';
+import { emulatorHost } from './firebaseConfig';
 import { Avatar, Icon, IconName, LoadingView, colors, confirmAction, showAlert } from './components/native';
 
 type Page = 'dashboard' | 'statistics' | 'employees';
@@ -146,6 +147,12 @@ const AppContent = () => {
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       {/* La franja del notch/barra de estado se pinta del mismo blanco que el encabezado. */}
       <View style={{ height: insets.top, backgroundColor: colors.surface }} />
+      {!!emulatorHost && (
+        <View style={appStyles.emulatorBanner}>
+          <Icon name="flask-outline" size={16} color="#141414" />
+          <Text style={appStyles.emulatorText}>Datos de prueba (emulador). Nada de esto toca la base real.</Text>
+        </View>
+      )}
       {isOffline && (
         <View style={appStyles.offlineBanner}>
           <Icon name="cloud-offline-outline" size={16} color="#fff" />
@@ -285,6 +292,8 @@ const appStyles = StyleSheet.create({
   profileDialogRole: { color: colors.primaryDark, backgroundColor: colors.primaryLight, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden', fontSize: 12, fontWeight: '700', marginTop: 2 },
   profileAction: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: '#e5e7eb' },
   profileActionText: { flex: 1, color: colors.text, fontSize: 15, fontWeight: '700' },
+  emulatorBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: '#fde68a' },
+  emulatorText: { color: '#141414', fontSize: 13, fontWeight: '700' },
   offlineBanner: { backgroundColor: '#dc2626', padding: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   offlineText: { color: '#fff', fontSize: 12, fontWeight: '600', textAlign: 'center' },
 });
