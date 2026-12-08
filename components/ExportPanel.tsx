@@ -296,11 +296,6 @@ const ExportPanel = () => {
       )}
       {invalidCustom && <Text style={{ color: colors.red, fontSize: 14 }}>La fecha "Desde" tiene que ser anterior o igual a "Hasta".</Text>}
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Icon name="options-outline" size={18} color={colors.text} />
-        <Text style={exportStyles.filtersToggleText}>Filtros</Text>
-        {!!activeFilters.length && <View style={exportStyles.badge}><Text style={exportStyles.badgeText}>{activeFilters.length}</Text></View>}
-      </View>
       <View style={{ gap: 14 }}>
           <Field label="Cliente (nombre o domicilio)" value={filters.cliente} onChangeText={value => setFilter('cliente', value)} placeholder="Ej: hospital, farmaquen..." returnKeyType="search" />
           <ChipGroup label="Estado" value={filters.estado} options={ESTADOS.map(value => ({ label: value, value }))} onChange={value => setFilter('estado', value)} deselectable />
