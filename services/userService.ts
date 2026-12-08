@@ -15,7 +15,7 @@ import { db } from '../firebase';
 import { UserProfile } from '../types';
 
 const usersCollection = collection(db, 'users');
-const ADMIN_EMAILS = ['francomatiasperon@gmail.com'];
+export const ADMIN_EMAILS = ['francomatiasperon@gmail.com'];
 
 export const isAdminEmail = (email?: string | null): boolean =>
   !!email && ADMIN_EMAILS.some(adminEmail => adminEmail.toLocaleLowerCase('es-AR') === email.toLocaleLowerCase('es-AR'));

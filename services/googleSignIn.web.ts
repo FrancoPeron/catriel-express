@@ -1,13 +1,18 @@
-// Ingreso con Google en la web: ventana emergente de Google (o cambio de página con el emulador).
-import { GoogleAuthProvider, signInWithPopup, signInWithRedirect } from 'firebase/auth';
+// Ingreso con Google en la web: ventana emergente de Google.
+// Con el emulador se entra directo con una cuenta de prueba (ver abajo).
+import { GoogleAuthProvider, signInWithCredential, signInWithPopup } from 'firebase/auth';
 import { auth } from '../firebase';
 import { emulatorHost } from '../emulatorConfig';
+import { ADMIN_EMAILS } from './userService';
 
 export const signInWithGoogle = async () => {
-  // Con el emulador se entra cambiando de página: algunos navegadores (como el panel de Claude)
-  // bloquean la ventana emergente de cuentas de prueba.
   if (emulatorHost) {
-    await signInWithRedirect(auth, new GoogleAuthProvider());
+    // El emulador de Auth acepta un "token de Google" de prueba escrito a mano, así que no hace falta ni ventana
+    // emergente ni cambio de página (el cambio de página no terminaba el ingreso en navegadores que bloquean el
+    // almacenamiento de otros sitios, como el panel de Claude). Se entra como el administrador, siempre con la misma cuenta.
+    const email = ADMIN_EMAILS[0];
+    const testToken = JSON.stringify({ sub: `emulador-${email}`, email, email_verified: true, name: 'Administrador (emulador)' });
+    await signInWithCredential(auth, GoogleAuthProvider.credential(testToken));
     return;
   }
   await signInWithPopup(auth, new GoogleAuthProvider());
