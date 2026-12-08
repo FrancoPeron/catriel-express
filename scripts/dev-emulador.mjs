@@ -14,8 +14,9 @@ const lanIp = () => {
   return '127.0.0.1';
 };
 
-const host = process.env.EMULATOR_HOST || lanIp();
 const extra = process.argv.slice(2);
+// Solo web: alcanza con esta PC. Con el celular hace falta la IP de la red local.
+const host = process.env.EMULATOR_HOST || (extra.includes('--web') ? '127.0.0.1' : lanIp());
 const args = ['expo', 'start', '--clear', ...(extra.length ? extra : ['--dev-client'])];
 console.log(`Emuladores en ${host} (auth 9099, firestore 8080, panel http://localhost:4000)`);
 const child = spawn('npx', args, {
