@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getClientesGuardados } from './encomiendaService';
+import { getClientesGuardados, getPreciosGuardados } from './encomiendaService';
 
 // Historial de clientes (remitentes y destinatarios) guardado solo en el teléfono, por usuario.
 // Se arma solo al guardar encomiendas y sirve para sugerir nombre, domicilio y teléfono sin pedir nada a Firebase.
@@ -140,4 +140,36 @@ export const buscarClientes = (clientes: ClienteGuardado[], texto: string, limit
       || b.cliente.usos - a.cliente.usos || b.cliente.ultimoUso - a.cliente.ultimoUso)
     .slice(0, limite)
     .map(item => item.cliente);
+};
+
+// ---- Precios frecuentes ----
+// Se cuentan los precios que carga el usuario (guardados en el teléfono) y los de las encomiendas guardadas.
+// Los que carga el usuario pesan el doble: reflejan cómo trabaja él.
+
+const priceKey = (uid: string) => `priceHistory:v1:${uid}`;
+
+const getPreciosPropios = async (uid: string): Promise<Record<string, number>> => {
+  try {
+    return JSON.parse((await AsyncStorage.getItem(priceKey(uid))) || '{}') as Record<string, number>;
+  } catch {
+    return {};
+  }
+};
+
+export const recordarPrecio = async (uid: string, precio: number) => {
+  if (!(precio > 0)) return;
+  const conteo = await getPreciosPropios(uid);
+  conteo[String(precio)] = (conteo[String(precio)] || 0) + 1;
+  // Se guardan los 50 más usados para que no crezca sin límite.
+  const recortado = Object.fromEntries(Object.entries(conteo).sort((a, b) => b[1] - a[1]).slice(0, 50));
+  await AsyncStorage.setItem(priceKey(uid), JSON.stringify(recortado)).catch(() => undefined);
+};
+
+export const getPreciosFrecuentes = async (uid: string, limite = 6): Promise<number[]> => {
+  const [propios, guardados] = await Promise.all([getPreciosPropios(uid), getPreciosGuardados()]);
+  const conteo = new Map<number, number>();
+  for (const [precio, veces] of Object.entries(propios)) conteo.set(Number(precio), (conteo.get(Number(precio)) || 0) + veces * 2);
+  for (const precio of guardados) conteo.set(precio, (conteo.get(precio) || 0) + 1);
+  // Un precio que apareció una sola vez no es frecuente (suele ser un caso aislado o un error de carga).
+  return [...conteo.entries()].filter(([, veces]) => veces >= 2).sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, limite).map(([precio]) => precio);
 };

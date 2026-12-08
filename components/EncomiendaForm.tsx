@@ -10,7 +10,8 @@ import { AppModal, Button, Field, Icon, IconName, SelectField, colors, showAlert
 import SignaturePad, { SignaturePadRef } from './SignaturePad';
 import { withModificacion } from '../utils/modificaciones';
 import ClientNameField from './ClientNameField';
-import { recordarClientes } from '../services/clientHistory';
+import { getPreciosFrecuentes, recordarClientes, recordarPrecio } from '../services/clientHistory';
+import { money } from '../utils/format';
 
 type FormValues = Omit<Encomienda, 'id' | 'numeroComprobante' | 'fechaCreacion' | 'recibioUsuario' | 'entregoUsuario' | 'firmaEntrega' | 'firmaRecibo' | 'isOffline' | 'modificaciones'>;
 // Muestra una firma ya guardada: las viejas traen la imagen, las nuevas la piden aparte (una lectura).
@@ -131,6 +132,12 @@ const EncomiendaForm = ({
   const [firmaEntrega, setFirmaEntrega] = useState<Firma | undefined>();
   const [aclaracion, setAclaracion] = useState('');
   const [saving, setSaving] = useState(false);
+  const [preciosFrecuentes, setPreciosFrecuentes] = useState<number[]>([]);
+
+  // Se recalculan cada vez que se abre el formulario (todo local, sin consultas a Firebase).
+  useEffect(() => {
+    if (isOpen && user?.uid) void getPreciosFrecuentes(user.uid).then(setPreciosFrecuentes);
+  }, [isOpen, user?.uid]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -202,6 +209,8 @@ const EncomiendaForm = ({
           { nombre: form.remitente, domicilio: form.remitenteDomicilio, telefono: form.remitenteTelefono },
           { nombre: form.destinatario, domicilio: form.domicilio, telefono: form.destinatarioTelefono },
         ]);
+        // El precio solo cuenta al crear (al editar no se cobra de nuevo).
+        if (!encomienda?.id) void recordarPrecio(user.uid, form.precio);
       }
       showAlert('Guardado', encomienda ? 'Encomienda actualizada con éxito.' : 'Encomienda creada con éxito.');
       onSave();
@@ -257,6 +266,30 @@ const EncomiendaForm = ({
         <SelectField label="Pago en" value={form.pagoEn} options={Object.values(PagoEn).map(value => ({ label: value, value }))} onChange={value => setForm(current => ({ ...current, pagoEn: value as PagoEn, abonoEn: value === PagoEn.Destino ? AbonoEn.Efectivo : current.abonoEn }))} />
         <SelectField label="Abono en" value={form.abonoEn} enabled={form.pagoEn !== PagoEn.Destino} options={Object.values(AbonoEn).map(value => ({ label: value, value }))} onChange={value => update('abonoEn', value as AbonoEn)} />
         <Field label="Precio ($)" keyboardType="number-pad" value={numberText(form.precio)} onChangeText={value => update('precio', parseNumber(value))} />
+        {preciosFrecuentes.length > 0 && (
+          // Los precios más usados, para cargarlos con un toque.
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: -4 }}>
+            {preciosFrecuentes.map(precio => {
+              const active = form.precio === precio;
+              return (
+                <Pressable
+                  key={precio}
+                  onPress={() => update('precio', precio)}
+                  style={({ pressed }) => ({
+                    paddingVertical: 7,
+                    paddingHorizontal: 12,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: active ? colors.primaryDark : '#e2e8f0',
+                    backgroundColor: active ? colors.primary : pressed ? '#f1f5f9' : '#fff',
+                  })}
+                >
+                  <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13 }}>{money(precio)}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         <Field label="Contrareembolso ($)" keyboardType="number-pad" value={numberText(form.contrareembolso)} onChangeText={value => update('contrareembolso', parseNumber(value))} />
       </View>
     );

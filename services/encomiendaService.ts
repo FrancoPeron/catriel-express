@@ -284,6 +284,10 @@ export const getClientesGuardados = async (): Promise<{ nombre: string; domicili
   }).filter(cliente => cliente.nombre.trim());
 };
 
+/** Precios de las encomiendas guardadas en el teléfono (para sugerir los más frecuentes). */
+export const getPreciosGuardados = async (): Promise<number[]> =>
+  (await getCachedEncomiendas().catch(() => [] as Encomienda[])).map(item => Number(item.precio) || 0).filter(precio => precio > 0);
+
 export const getEncomiendaByNumero = async (numero: number): Promise<Encomienda | null> => {
   const fromCache = async () => (await getCachedEncomiendas()).find(item => item.numeroComprobante === numero) ?? null;
   if (await isOffline()) return fromCache();
