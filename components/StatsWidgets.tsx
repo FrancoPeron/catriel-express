@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, Pressable, StyleProp, View, ViewStyle } from 'react-native';
 import { Text } from './Typography';
 import { AppModal, Button, ChipGroup, Icon, IconName, colors, showAlert, styles } from './native';
 import { exportEmpleadoMes } from './ExportPanel';
@@ -8,9 +8,9 @@ import { exportEmpleadoMes } from './ExportPanel';
 
 export type Period = 'today' | 'month';
 
-export const SummaryCard = ({ title, value, icon, accent }: { title: string; value: string | number; icon: IconName; accent: string }) => (
+export const SummaryCard = ({ title, value, icon, accent, style }: { title: string; value: string | number; icon: IconName; accent: string; style?: StyleProp<ViewStyle> }) => (
   // Número arriba con el ícono al costado y el título debajo a todo el ancho: entra sin cortarse en pantallas angostas.
-  <View style={[styles.card, { flex: 1, minWidth: '30%', borderLeftWidth: 4, borderLeftColor: accent, paddingVertical: 10, paddingHorizontal: 12 }]}>
+  <View style={[styles.card, { flex: 1, minWidth: '30%', borderLeftWidth: 4, borderLeftColor: accent, paddingVertical: 10, paddingHorizontal: 12 }, style]}>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
       <Text style={{ color: colors.text, fontSize: 22, fontWeight: '800' }} numberOfLines={1}>{value}</Text>
       <Icon name={icon} size={18} color={accent} />

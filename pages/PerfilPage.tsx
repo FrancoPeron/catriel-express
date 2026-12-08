@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Text } from '../components/Typography';
 import { ABONOS, Encomienda } from '../types';
 import { getEncomiendasByDateRange } from '../services/encomiendaService';
@@ -23,6 +23,7 @@ type Props = {
 
 const PerfilPage = ({ links, onOpenLink, onLogout }: Props) => {
   const { user, userProfile } = useAuth();
+  const phone = useWindowDimensions().width < 600;
   // El mismo nombre que se guarda al recibir o entregar una encomienda.
   const myName = user?.displayName || user?.email || '';
   const [monthItems, setMonthItems] = useState<Encomienda[]>([]);
@@ -97,10 +98,11 @@ const PerfilPage = ({ links, onOpenLink, onLogout }: Props) => {
           </View>
         ) : (
           <>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              <SummaryCard icon="archive-outline" title="Recibidas" value={stats.received} accent={colors.primary} />
-              <SummaryCard icon="checkmark-done-outline" title="Entregadas" value={stats.delivered} accent="#22a55a" />
-              <SummaryCard icon="cash-outline" title="Cobrado" value={money(stats.cobrado)} accent={colors.primaryDark} />
+            {/* En teléfono las tarjetas van una abajo de la otra; en pantallas anchas, en fila. */}
+            <View style={phone ? { gap: 10 } : { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              <SummaryCard icon="archive-outline" title="Recibidas" value={stats.received} accent={colors.primary} style={phone && stackedCard} />
+              <SummaryCard icon="checkmark-done-outline" title="Entregadas" value={stats.delivered} accent="#22a55a" style={phone && stackedCard} />
+              <SummaryCard icon="cash-outline" title="Cobrado" value={money(stats.cobrado)} accent={colors.primaryDark} style={phone && stackedCard} />
             </View>
             <View style={[styles.card, { gap: 4 }]}>
               <Text style={[styles.sectionTitle, { marginBottom: 4 }]}>Cobrado por forma de pago</Text>
@@ -138,6 +140,7 @@ const PerfilPage = ({ links, onOpenLink, onLogout }: Props) => {
   );
 };
 
+const stackedCard = { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as const, minWidth: 0 };
 const profileRow = { minHeight: 52, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, paddingHorizontal: 4, borderTopWidth: 1, borderTopColor: '#e5e7eb' };
 
 export default PerfilPage;
