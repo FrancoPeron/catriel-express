@@ -52,7 +52,7 @@ const BottomTab = ({ icon, iconSize = 22, label, active, onPress, children }: { 
 );
 
 const AppContent = () => {
-  const { user, userProfile, loading, isAdmin, logout } = useAuth();
+  const { userProfile, loading, isAdmin, logout } = useAuth();
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
   // Las secciones de administración se montan recién la primera vez que se abren.
   const [openedPages, setOpenedPages] = useState<Page[]>(['dashboard']);
@@ -220,11 +220,7 @@ const AppContent = () => {
           </BottomTab>
           <BottomTab icon="search" label="Buscar" active={false} onPress={() => runOnDashboard(dashboard => dashboard.focusSearch())} />
           <BottomTab icon="add" iconSize={30} label="Nueva" active={false} onPress={() => runOnDashboard(dashboard => dashboard.openNew())} />
-          <BottomTab label="Perfil" active={currentPage !== 'dashboard'} onPress={() => openPage('profile')}>
-            <View style={[appStyles.bottomAvatar, currentPage !== 'dashboard' && appStyles.bottomAvatarActive]}>
-              <Avatar name={userProfile.displayName} photoURL={userProfile.photoURL} size={22} />
-            </View>
-          </BottomTab>
+          <BottomTab icon="person-outline" label="Perfil" active={currentPage !== 'dashboard'} onPress={() => openPage('profile')} />
         </View>
         </View>
       )}
@@ -261,13 +257,12 @@ const appStyles = StyleSheet.create({
   bottomDock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 14 },
   bottomBar: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 6, borderRadius: 26, backgroundColor: colors.surface, borderWidth: 1, borderColor: '#eef2f6', elevation: 10, shadowColor: '#0f172a', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
   bottomTab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  bottomIndicator: { width: 58, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  // overflow: 'hidden' mantiene la cápsula redondeada en Android también mientras se toca.
+  bottomIndicator: { width: 58, height: 32, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   bottomIndicatorActive: { backgroundColor: colors.primaryLight },
-  bottomIndicatorPressed: { backgroundColor: '#f1f5f9', transform: [{ scale: 0.94 }] },
+  bottomIndicatorPressed: { backgroundColor: '#f1f5f9' },
   bottomTabText: { color: colors.muted, fontSize: 11, fontWeight: '600', letterSpacing: 0.2 },
   bottomTabTextActive: { color: colors.primaryDark, fontWeight: '800' },
-  bottomAvatar: { padding: 1.5, borderRadius: 14, borderWidth: 2, borderColor: 'transparent' },
-  bottomAvatarActive: { borderColor: colors.primary },
   profileCopy: { maxWidth: 150 },
   profileName: { color: colors.text, fontSize: 14, fontWeight: '700' },
   profileRole: { color: colors.muted, fontSize: 12 },
