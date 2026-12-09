@@ -12,7 +12,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "build": "expo export --platform web",
+    "build": "expo export --platform web && node scripts/fix-web-assets.mjs",
     "typecheck": "tsc --noEmit",
     "build:android:preview": "npx eas-cli build --platform android --profile preview",
     "emuladores": "npx -y firebase-tools@14 emulators:start --project norte-d2b48 --import=./emulator-data --export-on-exit=./emulator-data",
