@@ -1,7 +1,7 @@
 // Recuadro para firmar con el dedo. El trazo se dibuja con SVG y al guardar se saca una foto (PNG)
 // recortada a la firma. En la web se usa SignaturePad.web.tsx.
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './Typography';
 import Svg, { Path } from 'react-native-svg';
 import ViewShot, { ViewShotRef } from 'react-native-view-shot';
@@ -22,6 +22,9 @@ const SignaturePad = forwardRef<SignaturePadRef>((_, ref) => {
   const [box, setBox] = useState<{ minX: number; minY: number; maxX: number; maxY: number } | null>(null);
   const clear = () => { setPaths([]); setBox(null); };
   const viewShotRef = useRef<ViewShotRef>(null);
+  // En pantallas bajas el recuadro se achica para que el paso entre sin tener que desplazar.
+  const { height } = useWindowDimensions();
+  const canvasHeight = Math.max(220, Math.min(440, Math.round(height * 0.45)));
 
   useImperativeHandle(ref, () => ({
     isEmpty: () => paths.length === 0,
@@ -47,13 +50,25 @@ const SignaturePad = forwardRef<SignaturePadRef>((_, ref) => {
     });
   };
 
+  // El recuadro toma el gesto y no lo suelta: en Android eso le pide al ScrollView del formulario que no se quede
+  // con el dedo. Antes, si el paso no entraba en la pantalla, al firmar se desplazaba el formulario y solo se dibujaba
+  // un puntito.
+  const appendRef = useRef(appendPoint);
+  appendRef.current = appendPoint;
+  const pan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onStartShouldSetPanResponderCapture: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponderCapture: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
+    onPanResponderGrant: event => appendRef.current(event.nativeEvent.locationX, event.nativeEvent.locationY, true),
+    onPanResponderMove: event => appendRef.current(event.nativeEvent.locationX, event.nativeEvent.locationY),
+  }), []);
+
   return (
     <View style={signatureStyles.container}>
-      <View
-        style={signatureStyles.canvas}
-        onTouchStart={event => appendPoint(event.nativeEvent.locationX, event.nativeEvent.locationY, true)}
-        onTouchMove={event => appendPoint(event.nativeEvent.locationX, event.nativeEvent.locationY)}
-      >
+      <View style={[signatureStyles.canvas, { height: canvasHeight }]} {...pan.panHandlers}>
         <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
           {paths.map((path, index) => <Path key={index} d={path} stroke="#111827" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
         </Svg>
@@ -80,7 +95,7 @@ const SignaturePad = forwardRef<SignaturePadRef>((_, ref) => {
 
 const signatureStyles = StyleSheet.create({
   container: { width: '100%', gap: 8 },
-  canvas: { height: 440, backgroundColor: '#ffffff', borderColor: colors.border, borderWidth: 1, borderRadius: 10, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+  canvas: { backgroundColor: '#ffffff', borderColor: colors.border, borderWidth: 1, borderRadius: 10, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   offscreen: { position: 'absolute', left: -10000, top: 0 },
   hint: { color: colors.placeholder, fontSize: 15 },
 });
