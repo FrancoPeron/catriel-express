@@ -624,11 +624,13 @@ const createOnline = async (encomienda: Omit<Encomienda, 'id' | 'numeroComproban
   const data = (numero: number) => cleanUndefined({ ...encomienda, firmaEntrega, numeroComprobante: numero });
   let numero: number;
   try {
-    const counter = await getDoc(counterRef);
-    const seed = counter.exists() ? 0 : await lastSavedNumber();
+    // La web vieja (rama main) numera con "último guardado + 1" y no toca el contador: si se usan las dos,
+    // el contador queda atrás y daría números repetidos (y la encomienda quedaría al fondo de la lista).
+    // Por eso siempre se toma el mayor entre el contador y el último número guardado (1 lectura más).
+    const lastSaved = await lastSavedNumber();
     numero = await runTransaction(db, async transaction => {
       const current = await transaction.get(counterRef);
-      const next = (current.exists() ? Number(current.data()?.ultimo || 0) : seed) + 1;
+      const next = Math.max(current.exists() ? Number(current.data()?.ultimo || 0) : 0, lastSaved) + 1;
       transaction.set(counterRef, { ultimo: next });
       transaction.set(result, data(next));
       return next;
