@@ -12,11 +12,13 @@ type Props = {
   uid?: string;
   value: string;
   onChangeText: (value: string) => void;
+  label?: string;
+  error?: string;
   /** soloVacios: completar únicamente los campos que todavía no tienen nada. */
   onPick: (cliente: ClienteGuardado, soloVacios: boolean) => void;
 };
 
-const ClientNameField = ({ uid, value, onChangeText, onPick }: Props) => {
+const ClientNameField = ({ uid, value, onChangeText, onPick, label = 'Nombre y apellido', error }: Props) => {
   const [clientes, setClientes] = useState<ClienteGuardado[]>([]);
   const [focused, setFocused] = useState(false);
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -68,7 +70,8 @@ const ClientNameField = ({ uid, value, onChangeText, onPick }: Props) => {
   return (
     <View>
       <Field
-        label="Nombre y apellido"
+        label={label}
+        error={error}
         value={value}
         onChangeText={onChangeText}
         autoCorrect={false}

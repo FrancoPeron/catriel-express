@@ -143,21 +143,25 @@ const buttonStyles = StyleSheet.create({
   disabled: { opacity: 0.45 },
 });
 
+// error: mensaje que se muestra debajo del campo (borde rojo), por ejemplo cuando falta un dato obligatorio.
 export const Field = ({
   label,
   multiline = false,
+  error,
   ...props
-}: TextInputProps & { label: string }) => (
-  <FieldControl label={label} multiline={multiline} props={props} />
+}: TextInputProps & { label: string; error?: string }) => (
+  <FieldControl label={label} multiline={multiline} error={error} props={props} />
 );
 
 const FieldControl = ({
   label,
   multiline,
+  error,
   props,
 }: {
   label: string;
   multiline: boolean;
+  error?: string;
   props: TextInputProps;
 }) => {
   const [focused, setFocused] = useState(false);
@@ -177,8 +181,9 @@ const FieldControl = ({
         multiline={multiline}
         textAlignVertical={multiline ? 'top' : 'center'}
         placeholderTextColor={colors.placeholder}
-        style={[styles.field, focused && { borderColor: colors.primaryDark }, multiline && { minHeight: 110 }, props.style]}
+        style={[styles.field, focused && { borderColor: colors.primaryDark }, !!error && { borderColor: colors.red }, multiline && { minHeight: 110 }, props.style]}
       />
+      {!!error && <Text style={{ color: colors.red, fontSize: 13, fontWeight: '600', marginTop: 4 }}>{error}</Text>}
     </View>
   );
 };

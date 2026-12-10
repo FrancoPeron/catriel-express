@@ -109,6 +109,26 @@ const emptyForm: FormValues = {
   estado: EstadoEnvio.EnCamino,
 };
 
+// Datos obligatorios, agrupados por paso: no se puede avanzar (ni guardar) hasta completarlos.
+type RequiredField = 'remitente' | 'remitenteDomicilio' | 'destinatario' | 'domicilio' | 'precio';
+const STEP_REQUIRED: RequiredField[][] = [['remitente', 'remitenteDomicilio', 'destinatario', 'domicilio'], [], ['precio'], []];
+const REQUIRED_LABEL: Record<RequiredField, string> = {
+  remitente: 'Nombre del remitente',
+  remitenteDomicilio: 'Domicilio del remitente',
+  destinatario: 'Nombre del destinatario',
+  domicilio: 'Domicilio del destinatario',
+  precio: 'Precio',
+};
+const missingFields = (form: FormValues, step: number): RequiredField[] =>
+  STEP_REQUIRED[step].filter(key => (key === 'precio' ? !(form.precio > 0) : !String(form[key] || '').trim()));
+const REQUIRED_MESSAGE: Record<RequiredField, string> = {
+  remitente: 'Escribí el nombre del remitente.',
+  remitenteDomicilio: 'Escribí el domicilio del remitente.',
+  destinatario: 'Escribí el nombre del destinatario.',
+  domicilio: 'Escribí el domicilio del destinatario.',
+  precio: 'El precio tiene que ser mayor que cero.',
+};
+
 const numberText = (value: number) => value ? value.toLocaleString('es-AR') : '';
 const parseNumber = (value: string) => Number(value.replace(/[^\d]/g, '')) || 0;
 
@@ -133,6 +153,12 @@ const EncomiendaForm = ({
   const [aclaracion, setAclaracion] = useState('');
   const [saving, setSaving] = useState(false);
   const [preciosFrecuentes, setPreciosFrecuentes] = useState<number[]>([]);
+  // Pasos en los que se intentó avanzar con datos faltantes: solo ahí se marcan en rojo (no al abrir el formulario).
+  const [checkedSteps, setCheckedSteps] = useState<number[]>([]);
+  // La cantidad se edita como texto para poder borrarla y escribir otra (si no, al borrar volvía a 1 enseguida).
+  const [cantidadText, setCantidadText] = useState('1');
+  // Firma dibujada en este formulario que se guardó al salir del paso Firma (si no, se perdía al volver atrás).
+  const [firmaNueva, setFirmaNueva] = useState(false);
 
   // Se recalculan cada vez que se abre el formulario (todo local, sin consultas a Firebase).
   useEffect(() => {
@@ -142,6 +168,9 @@ const EncomiendaForm = ({
   useEffect(() => {
     if (!isOpen) return;
     setStep(0);
+    setCheckedSteps([]);
+    setFirmaNueva(false);
+    setCantidadText(String(encomienda?.cantidad || 1));
     setForm(encomienda ? {
       destinatario: encomienda.destinatario || '',
       domicilio: encomienda.domicilio || '',
@@ -182,37 +211,72 @@ const EncomiendaForm = ({
     setForm(current => ({ ...current, [key]: value }));
   };
 
+  // Error de un campo obligatorio, solo si en su paso ya se intentó avanzar. Se va apenas se completa.
+  const errorOf = (key: RequiredField) => {
+    const stepOf = STEP_REQUIRED.findIndex(keys => keys.includes(key));
+    return checkedSteps.includes(stepOf) && missingFields(form, stepOf).includes(key) ? REQUIRED_MESSAGE[key] : undefined;
+  };
+  const markChecked = (index: number) => setCheckedSteps(current => (current.includes(index) ? current : [...current, index]));
+  const stepMissing = checkedSteps.includes(step) ? missingFields(form, step) : [];
+
+  // Al salir del paso Firma se guarda lo dibujado, para no perderlo si se vuelve a un paso anterior.
+  const keepDrawnSignature = async () => {
+    const pad = signatureRef.current;
+    if (step !== STEPS.length - 1 || firmaEntrega || !pad || pad.isEmpty()) return;
+    const dataUrl = await pad.toDataURL();
+    if (!dataUrl) return;
+    setFirmaEntrega({ dataUrl, aclaracion: aclaracion.trim() || form.remitente.trim(), fecha: new Date().toISOString() });
+    setFirmaNueva(true);
+  };
+  const goTo = async (index: number) => {
+    await keepDrawnSignature();
+    setStep(index);
+  };
+  const goNext = () => {
+    if (missingFields(form, step).length) {
+      markChecked(step);
+      return;
+    }
+    setStep(current => Math.min(STEPS.length - 1, current + 1));
+  };
+
   const save = async () => {
-    const required = [
-      ['remitente', form.remitente],
-      ['domicilio del remitente', form.remitenteDomicilio],
-      ['destinatario', form.destinatario],
-      ['domicilio del destinatario', form.domicilio],
-    ];
-    const missing = required.find(([, value]) => !String(value).trim());
-    if (missing) {
-      showAlert('Faltan datos', `El campo "${missing[0]}" es obligatorio.`);
+    const incompleteStep = STEPS.findIndex((_, index) => missingFields(form, index).length > 0);
+    if (incompleteStep >= 0) {
+      markChecked(incompleteStep);
+      await goTo(incompleteStep);
       return;
     }
-    if (form.precio <= 0) {
-      showAlert('Precio inválido', 'El precio debe ser mayor que cero.');
-      return;
-    }
+    // Sin espacios de más al principio o al final (si no, "Juan " y "Juan" quedan como dos clientes).
+    const values: FormValues = {
+      ...form,
+      remitente: form.remitente.trim(),
+      remitenteDomicilio: form.remitenteDomicilio.trim(),
+      remitenteTelefono: form.remitenteTelefono?.trim(),
+      destinatario: form.destinatario.trim(),
+      domicilio: form.domicilio.trim(),
+      destinatarioTelefono: form.destinatarioTelefono?.trim(),
+      diceContener: form.diceContener?.trim(),
+      observaciones: form.observaciones?.trim(),
+    };
 
     setSaving(true);
     try {
       const pad = signatureRef.current;
       const signatureImage = pad && !pad.isEmpty() ? await pad.toDataURL() : null;
       const savedSignature = signatureImage
-        ? { dataUrl: signatureImage, aclaracion: aclaracion.trim() || form.remitente, fecha: new Date().toISOString() }
-        : firmaEntrega;
+        ? { dataUrl: signatureImage, aclaracion: aclaracion.trim() || values.remitente, fecha: new Date().toISOString() }
+        : firmaNueva && firmaEntrega
+          ? { ...firmaEntrega, aclaracion: aclaracion.trim() || values.remitente }
+          : firmaEntrega;
+      const signedNow = !!signatureImage || firmaNueva;
       if (encomienda?.id) {
         // Se anota quién editó, cuándo y qué cambió. Quién la cargó (Recibió) no cambia.
-        const modificaciones = withModificacion(encomienda, form, user?.displayName || user?.email || 'Desconocido', !!signatureImage);
-        await updateEncomienda(encomienda.id, { ...form, firmaEntrega: savedSignature, ...(modificaciones ? { modificaciones } : {}) });
+        const modificaciones = withModificacion(encomienda, values, user?.displayName || user?.email || 'Desconocido', signedNow);
+        await updateEncomienda(encomienda.id, { ...values, firmaEntrega: savedSignature, ...(modificaciones ? { modificaciones } : {}) });
       } else {
         await addEncomienda({
-          ...form,
+          ...values,
           fechaCreacion: Timestamp.now(),
           recibioUsuario: user?.displayName || user?.email || 'Desconocido',
           ...(savedSignature ? { firmaEntrega: savedSignature } : {}),
@@ -221,11 +285,11 @@ const EncomiendaForm = ({
       // Historial local de clientes para sugerirlos la próxima vez (no hace consultas a Firebase).
       if (user?.uid) {
         void recordarClientes(user.uid, [
-          { nombre: form.remitente, domicilio: form.remitenteDomicilio, telefono: form.remitenteTelefono },
-          { nombre: form.destinatario, domicilio: form.domicilio, telefono: form.destinatarioTelefono },
+          { nombre: values.remitente, domicilio: values.remitenteDomicilio, telefono: values.remitenteTelefono || '' },
+          { nombre: values.destinatario, domicilio: values.domicilio, telefono: values.destinatarioTelefono || '' },
         ]);
         // El precio solo cuenta al crear (al editar no se cobra de nuevo).
-        if (!encomienda?.id) void recordarPrecio(user.uid, form.precio);
+        if (!encomienda?.id) void recordarPrecio(user.uid, values.precio);
       }
       showAlert('Guardado', encomienda ? 'Encomienda actualizada con éxito.' : 'Encomienda creada con éxito.');
       onSave();
@@ -245,11 +309,13 @@ const EncomiendaForm = ({
           <SectionHeading icon="arrow-up" title="Remitente" />
           <ClientNameField
             uid={user?.uid}
+            label="Nombre y apellido (obligatorio)"
+            error={errorOf('remitente')}
             value={form.remitente}
             onChangeText={value => update('remitente', value)}
             onPick={pickRemitente}
           />
-          <Field label="Domicilio" value={form.remitenteDomicilio} onChangeText={value => update('remitenteDomicilio', value)} />
+          <Field label="Domicilio (obligatorio)" error={errorOf('remitenteDomicilio')} value={form.remitenteDomicilio} onChangeText={value => update('remitenteDomicilio', value)} />
           <Field label="Teléfono" keyboardType="phone-pad" value={form.remitenteTelefono} onChangeText={value => update('remitenteTelefono', value)} />
         </View>
         {!twoColumns && <View style={{ height: 1, backgroundColor: '#e2e8f0' }} />}
@@ -257,11 +323,13 @@ const EncomiendaForm = ({
           <SectionHeading icon="arrow-down" title="Destinatario" />
           <ClientNameField
             uid={user?.uid}
+            label="Nombre y apellido (obligatorio)"
+            error={errorOf('destinatario')}
             value={form.destinatario}
             onChangeText={value => update('destinatario', value)}
             onPick={pickDestinatario}
           />
-          <Field label="Domicilio" value={form.domicilio} onChangeText={value => update('domicilio', value)} />
+          <Field label="Domicilio (obligatorio)" error={errorOf('domicilio')} value={form.domicilio} onChangeText={value => update('domicilio', value)} />
           <Field label="Teléfono" keyboardType="phone-pad" value={form.destinatarioTelefono} onChangeText={value => update('destinatarioTelefono', value)} />
         </View>
       </View>
@@ -270,7 +338,17 @@ const EncomiendaForm = ({
       <View style={{ gap: 12 }}>
         <Text style={styles.sectionTitle}>Contenido y observaciones</Text>
         <Field label="Dice contener" value={form.diceContener} onChangeText={value => update('diceContener', value)} />
-        <Field label="Cantidad" keyboardType="number-pad" value={String(form.cantidad)} onChangeText={value => update('cantidad', Math.max(1, Number.parseInt(value, 10) || 1))} />
+        <Field
+          label="Cantidad de bultos"
+          keyboardType="number-pad"
+          value={cantidadText}
+          onChangeText={value => {
+            const digits = value.replace(/[^\d]/g, '').slice(0, 4);
+            setCantidadText(digits);
+            update('cantidad', Math.max(1, Number.parseInt(digits, 10) || 1));
+          }}
+          onBlur={() => setCantidadText(String(form.cantidad))}
+        />
         <Field label="Valor declarado ($)" keyboardType="number-pad" value={numberText(form.valorDeclarado)} onChangeText={value => update('valorDeclarado', parseNumber(value))} />
         <Field label="Observaciones" multiline value={form.observaciones} onChangeText={value => update('observaciones', value)} placeholder="Detalles adicionales..." />
       </View>
@@ -280,7 +358,7 @@ const EncomiendaForm = ({
         <Text style={styles.sectionTitle}>Detalles de pago</Text>
         <SelectField label="Pago en" value={form.pagoEn} options={Object.values(PagoEn).map(value => ({ label: value, value }))} onChange={value => setForm(current => ({ ...current, pagoEn: value as PagoEn, abonoEn: value === PagoEn.Destino ? AbonoEn.Efectivo : current.abonoEn }))} />
         <SelectField label="Abono en" value={form.abonoEn} enabled={form.pagoEn !== PagoEn.Destino} options={Object.values(AbonoEn).map(value => ({ label: value, value }))} onChange={value => update('abonoEn', value as AbonoEn)} />
-        <Field label="Precio ($)" keyboardType="number-pad" value={numberText(form.precio)} onChangeText={value => update('precio', parseNumber(value))} />
+        <Field label="Precio $ (obligatorio)" error={errorOf('precio')} keyboardType="number-pad" value={numberText(form.precio)} onChangeText={value => update('precio', parseNumber(value))} />
         {preciosFrecuentes.length > 0 && (
           // Los precios más usados, para cargarlos con un toque.
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: -4 }}>
@@ -315,27 +393,38 @@ const EncomiendaForm = ({
           <View style={{ gap: 8 }}>
             <SavedSignature encomiendaId={encomienda?.id} firma={firmaEntrega} />
             <Text style={styles.muted}>Firmado por: {firmaEntrega.aclaracion}</Text>
-            <Button title="Firmar de nuevo" icon="create-outline" variant="secondary" onPress={() => { setFirmaEntrega(undefined); signatureRef.current?.clear(); }} />
+            <Button title="Firmar de nuevo" icon="create-outline" variant="secondary" onPress={() => { setFirmaEntrega(undefined); setFirmaNueva(false); signatureRef.current?.clear(); }} />
           </View>
         )}
         {!firmaEntrega && <SignaturePad ref={signatureRef} />}
-        <Field label="Aclaración de firma (opcional)" value={aclaracion} onChangeText={setAclaracion} placeholder="Si queda vacío, se usa el remitente" />
+        {(!firmaEntrega || firmaNueva) && <Field label="Aclaración de firma (opcional)" value={aclaracion} onChangeText={setAclaracion} placeholder="Si queda vacío, se usa el remitente" />}
       </View>
     );
   };
 
   const footer = (
-    <View style={{ flexDirection: 'row', gap: 10 }}>
-      <Button title="Anterior" icon="chevron-back" variant="secondary" disabled={step === 0 || saving} onPress={() => setStep(current => Math.max(0, current - 1))} style={{ flex: 1 }} />
-      {step < STEPS.length - 1
-        ? <Button title="Siguiente" icon="chevron-forward" iconRight onPress={() => setStep(current => Math.min(STEPS.length - 1, current + 1))} style={{ flex: 1 }} />
-        : <Button title="Guardar encomienda" icon="checkmark-circle-outline" loading={saving} onPress={save} style={{ flex: 1 }} />}
+    <View style={{ gap: 8 }}>
+      {stepMissing.length > 0 && (
+        // Siempre a la vista (los campos pueden quedar fuera de pantalla en el celular).
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLiveRegion="polite">
+          <Icon name="alert-circle-outline" size={18} color={colors.red} />
+          <Text style={{ color: colors.red, fontWeight: '600', fontSize: 13, flex: 1 }}>
+            Falta completar: {stepMissing.map(key => REQUIRED_LABEL[key]).join(', ')}.
+          </Text>
+        </View>
+      )}
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title="Anterior" icon="chevron-back" variant="secondary" disabled={step === 0 || saving} onPress={() => void goTo(Math.max(0, step - 1))} style={{ flex: 1 }} />
+        {step < STEPS.length - 1
+          ? <Button title="Siguiente" icon="chevron-forward" iconRight onPress={goNext} style={{ flex: 1 }} />
+          : <Button title="Guardar encomienda" icon="checkmark-circle-outline" loading={saving} disabled={saving} onPress={save} style={{ flex: 1 }} />}
+      </View>
     </View>
   );
 
   return (
     <AppModal visible={isOpen} onClose={onClose} title={encomienda ? 'Editar encomienda' : 'Nueva encomienda'} footer={footer}>
-      <Stepper step={step} onSelect={setStep} />
+      <Stepper step={step} onSelect={index => void goTo(index)} />
       {renderStep()}
     </AppModal>
   );
