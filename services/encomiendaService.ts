@@ -624,9 +624,9 @@ const createOnline = async (encomienda: Omit<Encomienda, 'id' | 'numeroComproban
   const data = (numero: number) => cleanUndefined({ ...encomienda, firmaEntrega, numeroComprobante: numero });
   let numero: number;
   try {
-    // La web vieja (rama main) numera con "último guardado + 1" y no toca el contador: si se usan las dos,
-    // el contador queda atrás y daría números repetidos (y la encomienda quedaría al fondo de la lista).
-    // Por eso siempre se toma el mayor entre el contador y el último número guardado (1 lectura más).
+    // Se toma el mayor entre el contador y el último número guardado (1 lectura más): si alguien cargó con una
+    // versión que no movía el contador (la web vieja antes de este cambio, o un APK viejo), no se repite el número.
+    // La web de la rama main usa esta misma lógica, así las dos se pueden usar a la vez.
     const lastSaved = await lastSavedNumber();
     numero = await runTransaction(db, async transaction => {
       const current = await transaction.get(counterRef);

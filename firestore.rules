@@ -77,8 +77,10 @@ service cloud.firestore {
     // Número de comprobante correlativo: solo puede avanzar.
     match /contadores/encomiendas {
       allow read: if active();
-      allow create: if active() && request.resource.data.ultimo is int;
-      allow update: if active() && request.resource.data.ultimo is int && request.resource.data.ultimo > resource.data.ultimo;
+      // No se exige que suba: si dos personas guardan a la vez, la transacción que pierde se evalúa contra el
+      // contador que ya movió la otra y se rechazaba como "sin permiso" en vez de reintentarse. Que el número
+      // suba lo garantiza la transacción de la app (toma el mayor entre el contador y la última guardada).
+      allow create, update: if active() && request.resource.data.ultimo is int && request.resource.data.keys().hasOnly(['ultimo']);
     }
   }
 }
