@@ -618,23 +618,44 @@ const lastSavedNumber = async () => {
 const isPermissionDenied = (error: unknown) =>
   !!error && typeof error === 'object' && 'code' in error && String(error.code).endsWith('permission-denied');
 
+// Siguiente número: el mayor entre el contador y la última encomienda guardada, más 1, en una transacción con el
+// contador (dos personas con la app nueva nunca reciben el mismo). Se mira la última guardada porque la web de la
+// rama main sigue numerando con "última + 1" sin tocar el contador: así sus números se respetan.
+// Tipo de la transacción tomado de runTransaction: sirve igual con el SDK web y el nativo.
+type FirestoreTransaction = Parameters<Parameters<typeof runTransaction>[1]>[0];
+const nextNumber = async (write: (transaction: FirestoreTransaction, numero: number) => void): Promise<number> => {
+  const lastSaved = await lastSavedNumber();
+  return runTransaction(db, async transaction => {
+    const current = await transaction.get(counterRef);
+    const next = Math.max(current.exists() ? Number(current.data()?.ultimo || 0) : 0, lastSaved) + 1;
+    transaction.set(counterRef, { ultimo: next });
+    write(transaction, next);
+    return next;
+  });
+};
+
+// La web vieja no participa de la transacción: si justo en el mismo instante tomó el mismo número, la encomienda
+// recién creada acá se pasa al siguiente libre (la de la web vieja conserva el suyo). Cuesta 1 lectura.
+const MAX_RENUMERACIONES = 3;
+const avoidDuplicate = async (id: string, numero: number): Promise<number> => {
+  let actual = numero;
+  for (let intento = 0; intento < MAX_RENUMERACIONES; intento += 1) {
+    const same = await getDocs(query(encomiendasCollection, where('numeroComprobante', '==', actual), firestoreLimit(3)));
+    if (same.docs.every(item => item.id === id)) return actual;
+    console.warn(`El número ${actual} ya lo usó otra encomienda; se pasa al siguiente.`);
+    actual = await nextNumber((transaction, next) => transaction.update(doc(db, 'encomiendas', id), { numeroComprobante: next }));
+  }
+  return actual;
+};
+
 const createOnline = async (encomienda: Omit<Encomienda, 'id' | 'numeroComprobante'>): Promise<string> => {
   const result = doc(encomiendasCollection);
   const firmaEntrega = await storeFirmaApart(result.id, 'entrega', encomienda.firmaEntrega);
   const data = (numero: number) => cleanUndefined({ ...encomienda, firmaEntrega, numeroComprobante: numero });
   let numero: number;
   try {
-    // Se toma el mayor entre el contador y el último número guardado (1 lectura más): si alguien cargó con una
-    // versión que no movía el contador (la web vieja antes de este cambio, o un APK viejo), no se repite el número.
-    // La web de la rama main usa esta misma lógica, así las dos se pueden usar a la vez.
-    const lastSaved = await lastSavedNumber();
-    numero = await runTransaction(db, async transaction => {
-      const current = await transaction.get(counterRef);
-      const next = Math.max(current.exists() ? Number(current.data()?.ultimo || 0) : 0, lastSaved) + 1;
-      transaction.set(counterRef, { ultimo: next });
-      transaction.set(result, data(next));
-      return next;
-    });
+    numero = await nextNumber((transaction, next) => transaction.set(result, data(next)));
+    numero = await avoidDuplicate(result.id, numero);
   } catch (error) {
     // Las reglas de seguridad todavía no permiten el contador: se usa la forma anterior para no frenar la carga.
     if (!isPermissionDenied(error)) throw error;
